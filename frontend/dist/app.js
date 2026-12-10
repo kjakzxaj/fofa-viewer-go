@@ -1,0 +1,419 @@
+const App = () => window.go.main.App;
+const Runtime = () => window.runtime;
+
+const state = {
+  activeTab: "home",
+  tabs: { home: { id: "home", title: "首页", isHome: true } },
+  selectedRow: null,
+  selectedTabForClose: null,
+  hintTimer: null,
+};
+
+const FIELD_MAP = {
+  fid: "chk-fid",
+  os: "chk-os",
+  icp: "chk-icp",
+  product: "chk-product",
+  certs_subject_cn: "chk-certcn",
+  certs_subject_org: "chk-certorg",
+  lastupdatetime: "chk-lut",
+};
+
+function selectedFields() {
+  return Object.keys(FIELD_MAP).filter((k) => document.getElementById(FIELD_MAP[k]).checked);
+}
+
+function setStatus(msg) {
+  document.getElementById("status").textContent = msg || "OK";
+}
+
+function renderTabHeaders() {
+  const el = document.getElementById("tab-headers");
+  el.innerHTML = "";
+  Object.values(state.tabs).forEach((t) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab-btn-h" + (state.activeTab === t.id ? " active" : "");
+    b.textContent = t.title;
+    if (!t.isHome) {
+      const x = document.createElement("span");
+      x.className = "x";
+      x.textContent = "×";
+      x.onclick = (e) => {
+        e.stopPropagation();
+        closeTab(t.id);
+      };
+      b.appendChild(x);
+    }
+    b.onclick = () => switchTab(t.id);
+    el.appendChild(b);
+  });
+}
+
+function switchTab(id) {
+  state.activeTab = id;
+  renderTabHeaders();
+  renderTabContent();
+}
+
+function renderHome() {
+  const main = document.getElementById("tab-content");
+  main.innerHTML = `
+    <div class="home-block">
+      <strong>计算证书序列号</strong>
+      <input id="cert-hex" style="width:400px" placeholder="请将16进制证书序列号粘贴到此处！" />
+      <button id="cert-go">计算并查询</button>
+    </div>
+    <div class="home-block">
+      <strong>计算favicon hash</strong>
+      <input id="fav-in" style="width:400px" placeholder="请将网站的Favicon的URL粘贴到此处！" />
+      <button id="fav-go">计算并查询</button>
+    </div>
+    <div class="syntax-box">
+      <h3>查询语法参考</h3>
+      <p>查询默认搜索网站标题、网站内容、URL。使用 <code>==</code> 精确匹配可加快查询速度。</p>
+      <p><strong>高级搜索</strong>：支持 <code>&&</code>（与）、<code>||</code>（或）、<code>!=</code>（非）。</p>
+      <table>
+        <tr><th>例句(点击可去搜索)</th><th>用途说明</th></tr>
+        <tr><td><a href="#" data-q='title="beijing"'>title="beijing"</a></td><td>从标题中搜索包含北京的网站</td></tr>
+        <tr><td><a href="#" data-q='header="elastic"'>header="elastic"</a></td><td>从 http 头中搜索 elastic</td></tr>
+        <tr><td><a href="#" data-q='domain="baidu.com"'>domain="baidu.com"</a></td><td>搜索根域名带有 baidu.com 的网站</td></tr>
+        <tr><td><a href="#" data-q='ip="1.2.3.4"'>ip="1.2.3.4"</a></td><td>搜索 IP 为 1.2.3.4 的资产</td></tr>
+      </table>
+    </div>`;
+  document.getElementById("cert-go").onclick = async () => {
+    const q = await App().CalcCertSerial(document.getElementById("cert-hex").value);
+    if (q) runSearch(q);
+  };
+  document.getElementById("fav-go").onclick = async () => {
+    try {
+      const q = await App().CalcFavicon(document.getElementById("fav-in").value);
+      if (q) runSearch(q);
+    } catch (e) {
+      alert(e);
+    }
+  };
+  main.querySelectorAll("[data-q]").forEach((a) => {
+    a.onclick = (e) => {
+      e.preventDefault();
+      document.getElementById("query-input").value = a.dataset.q;
+      runSearch(a.dataset.q);
+    };
+  });
+}
+
+function visibleColumns() {
+  const base = ["num", "host", "title", "ip", "port", "domain", "protocol", "server"];
+  const extra = [];
+  if (document.getElementById("chk-os").checked) extra.push("os");
+  if (document.getElementById("chk-icp").checked) extra.push("icp");
+  if (document.getElementById("chk-certcn").checked) extra.push("certCN");
+  if (document.getElementById("chk-certorg").checked) extra.push("certOrg");
+  if (document.getElementById("chk-product").checked) extra.push("product");
+  if (document.getElementById("chk-fid").checked) extra.push("fid");
+  if (document.getElementById("chk-lut").checked) extra.push("lastUpdateTime");
+  return { base, extra };
+}
+
+function renderTable(tab) {
+  const { base, extra } = visibleColumns();
+  const cols = [...base, ...extra];
+  const labels = {
+    num: "序号", host: "HOST", title: "标题", ip: "IP", port: "端口", domain: "域名",
+    protocol: "协议", server: "Server指纹", os: "os", icp: "icp", certCN: "证书绑定的域名",
+    certOrg: "证书所属组织", product: "产品指纹", fid: "Fid", lastUpdateTime: "最近更新时间",
+  };
+  let html = `<div class="table-wrap"><table><thead><tr>`;
+  cols.forEach((c) => (html += `<th>${labels[c] || c}</th>`));
+  html += `</tr></thead><tbody>`;
+  (tab.rows || []).forEach((r, idx) => {
+    html += `<tr data-idx="${idx}">`;
+    cols.forEach((c) => {
+      const v = c === "num" ? r.num : r[c];
+      html += `<td>${escapeHtml(v ?? "")}</td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table></div>`;
+  if (tab.loading) html += `<div class="loading">加载中…</div>`;
+  if (tab.error) html += `<motion class="loading">${escapeHtml(tab.error)}</motion>`;
+  const main = document.getElementById("tab-content");
+  main.innerHTML = html;
+  const wrap = main.querySelector(".table-wrap");
+  wrap.onscroll = () => {
+    if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 40 && tab.hasMore && !tab.loading) {
+      loadMore(tab.id);
+    }
+  };
+  main.querySelectorAll("tbody tr").forEach((tr) => {
+    tr.onclick = () => {
+      main.querySelectorAll("tr").forEach((x) => x.classList.remove("selected"));
+      tr.classList.add("selected");
+      state.selectedRow = tab.rows[+tr.dataset.idx];
+      state.selectedTabForClose = tab.id;
+    };
+    tr.oncontextmenu = (e) => {
+      e.preventDefault();
+      state.selectedRow = tab.rows[+tr.dataset.idx];
+      showContextMenu(e.clientX, e.clientY, state.selectedRow);
+    };
+    tr.ondblclick = () => {
+      const host = tab.rows[+tr.dataset.idx].host;
+      let url = host;
+      if (!url.startsWith("http")) url = "https://" + url;
+      App().OpenBrowser(url);
+    };
+  });
+  setStatus(`当前查询条件查询到 ${tab.total} 条，当前已加载 ${tab.loaded} 条`);
+}
+
+function renderTabContent() {
+  const t = state.tabs[state.activeTab];
+  if (!t) return;
+  if (t.isHome) renderHome();
+  else renderTable(t);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+}
+
+async function runSearch(query) {
+  if (!query) query = document.getElementById("query-input").value;
+  if (!query.trim()) return;
+  setStatus("查询中…");
+  try {
+    const tab = await App().Search({
+      query: query.trim(),
+      excludeHoneypot: document.getElementById("chk-honey").checked,
+      full: document.getElementById("chk-full").checked,
+      fields: selectedFields(),
+    });
+    state.tabs[tab.id] = { ...tab, rows: tab.rows || [] };
+    state.activeTab = tab.id;
+    renderTabHeaders();
+    renderTabContent();
+  } catch (e) {
+    alert(e);
+    setStatus("OK");
+  }
+}
+
+async function loadMore(tabId) {
+  const t = state.tabs[tabId];
+  if (!t || t.loading) return;
+  t.loading = true;
+  renderTable(t);
+  try {
+    const tab = await App().LoadMore(tabId, document.getElementById("chk-full").checked, selectedFields());
+    state.tabs[tabId] = { ...tab, rows: tab.rows || [] };
+    renderTable(state.tabs[tabId]);
+  } catch (e) {
+    alert(e);
+    t.loading = false;
+  }
+}
+
+function closeTab(id) {
+  if (id === "home") return;
+  App().CloseTab(id);
+  delete state.tabs[id];
+  if (state.activeTab === id) state.activeTab = "home";
+  renderTabHeaders();
+  renderTabContent();
+}
+
+function showContextMenu(x, y, row) {
+  const menu = document.getElementById("ctx-menu");
+  const items = [
+    ["复制链接", () => copy(row.host)],
+    ["复制IP", () => copy(row.ip)],
+    ["复制域名", () => copy(row.domain)],
+    ["复制证书绑定的域名", () => copy(row.certCN)],
+    ["查询IP", () => runSearch(`ip="${row.ip}/32"`)],
+    ["查询标题", () => row.title && runSearch(`title="${row.title}"`)],
+    ["查询C段IP", () => runSearch(`ip="${row.ip.replace(/\.\d+$/, ".0/24")}"`)],
+    ["查询相关域名资产", () => row.domain && runSearch(`domain="${row.domain}"`)],
+    ["从fofa搜索favicon相关的资产", () => faviconFromRow(row)],
+    ["从fofa搜索证书相关的资产", () => row.protocol === "https" && row.certCN && runSearch(`cert="${row.certCN}"`)],
+    ["从fofa搜索对应Fid的资产", () => (row.fid ? runSearch(`fid="${row.fid}"`) : alert("fid不能为空"))],
+  ];
+  menu.innerHTML = "";
+  items.forEach(([label, fn]) => {
+    const li = document.createElement("li");
+    li.textContent = label;
+    li.onclick = () => {
+      menu.classList.add("hidden");
+      fn();
+    };
+    menu.appendChild(li);
+  });
+  menu.style.left = x + "px";
+  menu.style.top = y + "px";
+  menu.classList.remove("hidden");
+}
+
+async function faviconFromRow(row) {
+  let url = row.host;
+  if (!url.startsWith("http")) url = "http://" + url;
+  try {
+    const q = await App().CalcFavicon(url);
+    if (q) runSearch(q);
+  } catch {
+    alert("该网站未提供favicon");
+  }
+}
+
+function copy(text) {
+  navigator.clipboard.writeText(text || "");
+}
+
+document.addEventListener("click", () => document.getElementById("ctx-menu").classList.add("hidden"));
+
+document.getElementById("btn-search").onclick = () => runSearch();
+document.getElementById("query-input").onkeydown = (e) => {
+  if (e.key === "Enter") runSearch();
+};
+document.getElementById("query-input").oninput = () => {
+  clearTimeout(state.hintTimer);
+  state.hintTimer = setTimeout(async () => {
+    const q = document.getElementById("query-input").value;
+    const hints = await App().QueryHints(q);
+    const ul = document.getElementById("hints");
+    ul.innerHTML = "";
+    if (!hints || !hints.length) {
+      ul.classList.add("hidden");
+      return;
+    }
+    hints.forEach((h) => {
+      const li = document.createElement("li");
+      li.textContent = h.label;
+      li.onclick = () => {
+        document.getElementById("query-input").value = h.value;
+        ul.classList.add("hidden");
+      };
+      ul.appendChild(li);
+    });
+    ul.classList.remove("hidden");
+  }, 400);
+};
+
+document.getElementById("btn-export").onclick = async () => {
+  const id = state.activeTab;
+  if (id === "home") return;
+  const pages = prompt("请输入要导出的页数（留空导出全部免费页）：", "");
+  let maxPages = 0;
+  if (pages) maxPages = parseInt(pages, 10) || 0;
+  const dir = await App().PickDirectory();
+  if (!dir) return;
+  setStatus("正在导出…");
+  try {
+    const path = await App().Export({
+      tabId: id,
+      directory: dir,
+      maxPages,
+      full: document.getElementById("chk-full").checked,
+      fields: selectedFields(),
+    });
+    alert("导出成功！文件保存在 " + path);
+  } catch (e) {
+    alert("导出失败：" + e);
+  }
+  setStatus("OK");
+};
+
+document.getElementById("close-options").onchange = (e) => {
+  const v = e.target.value;
+  if (!v) return;
+  if (v === "all") Object.keys(state.tabs).forEach((id) => id !== "home" && closeTab(id));
+  if (v === "current" && state.activeTab !== "home") closeTab(state.activeTab);
+  if (v === "others") Object.keys(state.tabs).forEach((id) => id !== "home" && id !== state.activeTab && closeTab(id));
+  e.target.value = "";
+};
+
+document.getElementById("menu-config").onclick = async () => {
+  const cfg = await App().GetConfig();
+  document.getElementById("cfg-api").value = cfg.api || cfg.API || "";
+  document.getElementById("cfg-key").value = cfg.key || cfg.Key || "";
+  document.getElementById("cfg-email").value = cfg.email || cfg.Email || "";
+  document.getElementById("cfg-max").value = cfg.maxSize || cfg.MaxSize || 100;
+  document.querySelector(`input[name=check][value=${cfg.checkStatus ? "on" : "off"}]`).checked = true;
+  document.querySelector(`input[name=proxy][value=${cfg.proxyStatus ? "on" : "off"}]`).checked = true;
+  document.getElementById("cfg-proxy-type").value = cfg.proxyType || "HTTP";
+  document.getElementById("cfg-proxy-ip").value = cfg.proxyIp || "";
+  document.getElementById("cfg-proxy-port").value = cfg.proxyPort || "";
+  document.getElementById("cfg-proxy-user").value = cfg.proxyUser || "";
+  document.getElementById("cfg-proxy-pass").value = cfg.proxyPassword || "";
+  document.getElementById("modal-config").classList.remove("hidden");
+};
+
+document.querySelectorAll(".tab-btn").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    document.getElementById("panel-fofa").classList.toggle("hidden", b.dataset.tab !== "fofa");
+    document.getElementById("panel-proxy").classList.toggle("hidden", b.dataset.tab !== "proxy");
+  };
+});
+
+document.getElementById("cfg-cancel").onclick = () => document.getElementById("modal-config").classList.add("hidden");
+document.getElementById("cfg-save").onclick = async () => {
+  const s = {
+    email: document.getElementById("cfg-email").value,
+    key: document.getElementById("cfg-key").value,
+    api: document.getElementById("cfg-api").value,
+    maxSize: parseInt(document.getElementById("cfg-max").value, 10) || 100,
+    checkStatus: document.querySelector('input[name=check]:checked').value === "on",
+    proxyStatus: document.querySelector('input[name=proxy]:checked').value === "on",
+    proxyType: document.getElementById("cfg-proxy-type").value,
+    proxyIp: document.getElementById("cfg-proxy-ip").value,
+    proxyPort: document.getElementById("cfg-proxy-port").value,
+    proxyUser: document.getElementById("cfg-proxy-user").value,
+    proxyPassword: document.getElementById("cfg-proxy-pass").value,
+  };
+  try {
+    await App().SaveConfig(s);
+    document.getElementById("modal-config").classList.add("hidden");
+  } catch (e) {
+    alert(e);
+  }
+};
+
+document.getElementById("menu-help").onclick = () => {
+  App().OpenBrowser("https://github.com/wgpsec/fofa_viewer");
+};
+
+document.getElementById("menu-project").onclick = async () => {
+  const action = prompt("输入 open 打开项目 或 save 保存项目", "open");
+  if (action === "open") {
+    const path = await App().PickOpenFile();
+    if (!path) return;
+    const lines = await App().OpenProject(path);
+    for (const q of lines) await runSearch(q);
+  } else if (action === "save") {
+    const queries = Object.values(state.tabs).filter((t) => !t.isHome).map((t) => t.title.replace(/^\(\*\)/, ""));
+    if (!queries.length) return alert("请先查询数据后再选择保存项目！");
+    const path = await App().PickSaveFile("project.txt");
+    if (path) await App().SaveProject(path, queries);
+    alert("保存成功！");
+  }
+};
+
+document.getElementById("menu-rule").onclick = async () => {
+  const action = prompt("create 创建规则（输入规则名称）", "");
+  if (!action) return;
+  const q = document.getElementById("query-input").value;
+  if (!q) return alert("请先查询数据后再选择创建规则！");
+  const desc = prompt("规则描述", "") || "";
+  try {
+    await App().SaveRule(action, q, desc);
+    alert("添加成功！");
+  } catch (e) {
+    alert(e);
+  }
+};
+
+Runtime()?.EventsOn?.("quota", (msg) => setStatus(msg));
+
+renderTabHeaders();
+renderHome();

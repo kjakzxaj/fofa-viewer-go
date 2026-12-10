@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fofa Viewer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="menubar">
+  <nav>
+    <span class="menu" id="menu-help">帮助</span>
+    <span class="menu" id="menu-project">项目</span>
+    <span class="menu" id="menu-rule">规则</span>
+    <span class="menu" id="menu-config">配置</span>
+  </nav>
+  </header>
+  <section class="toolbar">
+    <label>查询条件</label>
+    <div class="query-wrap">
+      <input type="text" id="query-input" placeholder="" autocomplete="off" />
+      <ul id="hints" class="hints hidden"></ul>
+    </div>
+    <button id="btn-search">查询</button>
+    <label><input type="checkbox" id="chk-honey" /> 排除干扰</label>
+    <label><input type="checkbox" id="chk-fid" /> Fid</label>
+    <label><input type="checkbox" id="chk-os" /> os</label>
+    <label><input type="checkbox" id="chk-icp" /> icp</label>
+    <label><input type="checkbox" id="chk-product" /> 产品指纹</label>
+    <label><input type="checkbox" id="chk-certcn" /> 证书绑定的域名</label>
+    <label><input type="checkbox" id="chk-certorg" /> 证书所属组织</label>
+    <label><input type="checkbox" id="chk-lut" /> 最近更新时间</label>
+    <label><input type="checkbox" id="chk-full" /> 全部</label>
+    <button id="btn-export" class="export-btn">导出当前查询的所有数据</button>
+  </section>
+  <section class="tabs-bar">
+    <select id="close-options">
+      <option value="">关闭选项</option>
+      <option value="others">关闭其他</option>
+      <option value="all">关闭所有</option>
+      <option value="current">关闭选中</option>
+    </select>
+    <div id="tab-headers" class="tab-headers"></div>
+  </section>
+  <main id="tab-content"></main>
+  <footer id="status">OK</footer>
+
+  <div id="modal-config" class="modal hidden">
+    <div class="modal-box">
+      <h2>配置</h2>
+      <div class="tabs-inner">
+        <button type="button" class="tab-btn active" data-tab="fofa">fofa配置</button>
+        <button type="button" class="tab-btn" data-tab="proxy">代理配置</button>
+      </div>
+      <div id="panel-fofa" class="panel">
+        <label>fofa api：<input id="cfg-api" /></label>
+        <label>fofa key：<input id="cfg-key" /></label>
+        <label>email：<input id="cfg-email" /></label>
+        <label>max size：<input id="cfg-max" type="number" /></label>
+        <fieldset>
+          <legend>检查剩余用量：</legend>
+          <label><input type="radio" name="check" value="on" /> 启用</label>
+          <label><input type="radio" name="check" value="off" checked /> 禁用</label>
+        </fieldset>
+      </div>
+      <div id="panel-proxy" class="panel hidden">
+        <fieldset>
+          <legend>代理</legend>
+          <label><input type="radio" name="proxy" value="on" /> 启用</label>
+          <label><input type="radio" name="proxy" value="off" checked /> 禁用</label>
+        </fieldset>
+        <label>类型：<select id="cfg-proxy-type"><option>HTTP</option><option>SOCKS5</option></select></label>
+        <label>IP 地址：<input id="cfg-proxy-ip" /></label>
+        <label>端口：<input id="cfg-proxy-port" /></label>
+        <label>用户名：<input id="cfg-proxy-user" /></label>
+        <label>密码：<input id="cfg-proxy-pass" type="password" /></label>
+      </div>
+      <div class="modal-actions">
+        <button id="cfg-save">确定</button>
+        <button id="cfg-cancel">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <ul id="ctx-menu" class="ctx hidden"></ul>
+  <script src="wailsjs/runtime/runtime.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

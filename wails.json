@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "fofa-viewer-go",
+  "outputfilename": "FofaViewer",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": {
+    "name": "WgpSec / Go port",
+    "email": ""
+  },
+  "info": {
+    "companyName": "WgpSec",
+    "productName": "Fofa Viewer",
+    "productVersion": "2.0.0",
+    "comments": "Go port of fofa_viewer (MIT). Original: https://github.com/wgpsec/fofa_viewer"
+  }
+}
