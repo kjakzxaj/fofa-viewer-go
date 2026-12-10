@@ -1,6 +1,6 @@
 # Fofa Viewer (Go)
 
-Go 语言移植版 [wgpsec/fofa_viewer](https://github.com/wgpsec/fofa_viewer)（原版 MIT 许可）。原版为 JavaFX 客户端；本仓库为 Windows 可执行文件，无需安装 Java。
+基于开源 Java 版 FOFA Viewer 的 Go 重写，面向 Windows 单文件运行，无需安装 Java。上游为 MIT 许可项目，详见仓库内 `LICENSE`。
 
 ## 配置
 
@@ -27,4 +27,4 @@ wails build -platform windows/amd64
 
 ## 许可
 
-本移植版遵循 MIT 许可；见 [LICENSE](LICENSE)（归功于 Wolf Group Security Team / wgpsec 原版 fofa_viewer）。
+分发与修改时请保留 [LICENSE](LICENSE) 中的版权声明与许可正文。

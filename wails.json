@@ -7,13 +7,13 @@
   "frontend:dev:watcher": "",
   "frontend:dev:serverUrl": "",
   "author": {
-    "name": "WgpSec / Go port",
+    "name": "",
     "email": ""
   },
   "info": {
-    "companyName": "WgpSec",
+    "companyName": "",
     "productName": "Fofa Viewer",
     "productVersion": "2.0.0",
-    "comments": "Go port of fofa_viewer (MIT). Original: https://github.com/wgpsec/fofa_viewer"
+    "comments": "FOFA desktop client"
   }
 }

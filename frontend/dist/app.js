@@ -435,7 +435,7 @@ document.getElementById("cfg-save").onclick = async () => {
 };
 
 document.getElementById("menu-help").onclick = () => {
-  App().OpenBrowser("https://github.com/wgpsec/fofa_viewer");
+  App().OpenBrowser("https://fofa.info/api");
 };
 
 document.getElementById("menu-project").onclick = async () => {

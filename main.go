@@ -15,7 +15,7 @@ var assets embed.FS
 func main() {
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:  "Fofa_Viewer Go — By wgpsec (port)",
+		Title:  "Fofa Viewer",
 		Width:  1280,
 		Height: 800,
 		AssetServer: &assetserver.Options{
