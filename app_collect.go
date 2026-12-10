@@ -95,61 +95,63 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 
 	a.emitCollect(CollectProgress{
 		Phase:   "phase1",
-		Message: fmt.Sprintf("阶段 1/4：主查询（domain / cert / host）— %d 个根域", len(domains)),
+		Message: fmt.Sprintf("全面采集 ①：主查询（domain / cert / host）— %d 个根域", len(domains)),
 	})
 
-	if err := a.fetchAllPages(client, apiQuery, req.Full, fields, tab, &count, "阶段 1：主查询"); err != nil {
+	if err := a.fetchAllPages(client, apiQuery, req.Full, fields, tab, &count, "① 主查询"); err != nil {
 		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
 		return
 	}
 
-	// Phase 2: icp / org
-	icpOrg := data.DeriveICPOrgQueries(tab.Rows)
-	a.emitCollect(CollectProgress{Phase: "icp_org", Message: fmt.Sprintf("阶段 2/4：备案/组织 — 衍生 %d 条子查询", len(icpOrg))})
-	for _, batch := range data.ChunkStrings(icpOrg, 8) {
-		sub := data.OrJoin(batch)
-		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
-		_ = a.fetchAllPages(client, q, req.Full, fields, tab, &count, "阶段 2：icp/org")
-		time.Sleep(300 * time.Millisecond)
+	discovered := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)
+	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ②：从结果反推子域 — %d 条", len(discovered))})
+	a.runORQueries(client, discovered, req, fields, tab, &count, "② 结果子域")
+
+	for round := 1; round <= 2; round++ {
+		icpOrg := data.DeriveICPOrgQueries(tab.Rows)
+		a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ③ 备案/组织（第 %d 轮）— %d 条", round, len(icpOrg))})
+		a.runORQueries(client, icpOrg, req, fields, tab, &count, fmt.Sprintf("③ icp/org R%d", round))
 	}
 
-	// Phase 3: cert serial from HTTPS hosts
+	certCN := data.DeriveCertSubjectCNQueries(tab.Rows)
+	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ④：结果证书 CN — %d 条", len(certCN))})
+	a.runORQueries(client, certCN, req, fields, tab, &count, "④ cert.subject(CN)")
+
+	cseg := data.DeriveCSegmentQueries(tab.Rows, data.MaxCSegment)
+	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑤：C 段扩展 — %d 条（可能含关联 IP 资产）", len(cseg))})
+	a.runORQueries(client, cseg, req, fields, tab, &count, "⑤ C段")
+
 	certHosts := data.UniqueHostsForCert(tab.Rows, data.MaxDeepHosts)
-	a.emitCollect(CollectProgress{Phase: "cert_sn", Message: fmt.Sprintf("阶段 3/4：证书序列号 — 探测 %d 个 HTTPS 主机", len(certHosts))})
+	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑥：证书序列号探测 — %d 个 HTTPS 主机", len(certHosts))})
 	var certQueries []string
 	for i, h := range certHosts {
-		a.emitCollect(CollectProgress{Message: fmt.Sprintf("阶段 3：证书探测 %d/%d", i+1, len(certHosts))})
+		a.emitCollect(CollectProgress{Message: fmt.Sprintf("⑥ 证书探测 %d/%d", i+1, len(certHosts))})
 		q, err := certutil.QueryFromHost(h, cfg)
 		if err == nil && q != "" {
 			certQueries = append(certQueries, q)
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(150 * time.Millisecond)
 	}
-	for _, batch := range data.ChunkStrings(certQueries, 8) {
-		sub := data.OrJoin(batch)
-		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
-		_ = a.fetchAllPages(client, q, req.Full, fields, tab, &count, "阶段 3：cert")
-		time.Sleep(300 * time.Millisecond)
-	}
+	a.runORQueries(client, certQueries, req, fields, tab, &count, "⑥ cert序列号")
 
-	// Phase 4: favicon hash
 	favHosts := data.UniqueHostsForFavicon(tab.Rows, data.MaxDeepHosts)
-	a.emitCollect(CollectProgress{Phase: "icon", Message: fmt.Sprintf("阶段 4/4：Favicon — 探测 %d 个站点", len(favHosts))})
+	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑦：Favicon — %d 个站点", len(favHosts))})
 	var iconQueries []string
 	for i, h := range favHosts {
-		a.emitCollect(CollectProgress{Message: fmt.Sprintf("阶段 4：Favicon %d/%d", i+1, len(favHosts))})
+		a.emitCollect(CollectProgress{Message: fmt.Sprintf("⑦ Favicon %d/%d", i+1, len(favHosts))})
 		q, err := favicon.QueryFromURL(h, cfg)
 		if err == nil && q != "" {
 			iconQueries = append(iconQueries, q)
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(150 * time.Millisecond)
 	}
-	for _, batch := range data.ChunkStrings(iconQueries, 8) {
-		sub := data.OrJoin(batch)
-		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
-		_ = a.fetchAllPages(client, q, req.Full, fields, tab, &count, "阶段 4：icon_hash")
-		time.Sleep(300 * time.Millisecond)
-	}
+	a.runORQueries(client, iconQueries, req, fields, tab, &count, "⑦ icon_hash")
+
+	// Final sweep: new rows from above may yield more icp/org/subdomains
+	moreDisc := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)
+	a.runORQueries(client, moreDisc, req, fields, tab, &count, "⑧ 子域补采")
+	finalICP := data.DeriveICPOrgQueries(tab.Rows)
+	a.runORQueries(client, finalICP, req, fields, tab, &count, "⑧ icp/org补采")
 
 	tab.HasMore = false
 	tab.Loading = false
@@ -171,6 +173,18 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		Total:   tab.Total,
 		Message: fmt.Sprintf("采集完成：合并去重后共 %d 条", tab.Loaded),
 	})
+}
+
+func (a *App) runORQueries(client *fofa.Client, queries []string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, label string) {
+	for _, batch := range data.ChunkStrings(queries, data.MaxORBatch) {
+		sub := data.OrJoin(batch)
+		if sub == "" {
+			continue
+		}
+		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
+		_ = a.fetchAllPages(client, q, req.Full, fields, tab, count, label)
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fields []string, tab *TabState, count *int, label string) error {

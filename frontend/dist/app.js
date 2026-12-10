@@ -96,7 +96,7 @@ function renderHome() {
       <div class="home-cards">
         <div class="tool-card tool-card-wide collect-card">
           <h3>根域资产采集</h3>
-          <p>输入根域名，按 domain/cert/host 等多语法采集，并自动做 icp·证书·Favicon 深度扩展（采集前可预览编辑语句）。</p>
+          <p>一次性全面采集：主查询 + 子域反推 + 备案/组织 + 证书/C 段/Favicon 等多轮扩展，合并去重（采集前可预览编辑主语句）。</p>
           <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
           <div class="row" style="margin-top:10px">
             <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
