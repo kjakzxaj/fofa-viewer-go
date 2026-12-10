@@ -38,6 +38,10 @@ export function GetTab(arg1) {
   return window['go']['main']['App']['GetTab'](arg1);
 }
 
+export function IsCollecting() {
+  return window['go']['main']['App']['IsCollecting']();
+}
+
 export function ListTabs() {
   return window['go']['main']['App']['ListTabs']();
 }
@@ -70,6 +74,10 @@ export function QueryHints(arg1) {
   return window['go']['main']['App']['QueryHints'](arg1);
 }
 
+export function ReloadConfig() {
+  return window['go']['main']['App']['ReloadConfig']();
+}
+
 export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
 }
@@ -84,4 +92,8 @@ export function SaveRule(arg1, arg2, arg3) {
 
 export function Search(arg1) {
   return window['go']['main']['App']['Search'](arg1);
+}
+
+export function StartRootDomainCollect(arg1) {
+  return window['go']['main']['App']['StartRootDomainCollect'](arg1);
 }

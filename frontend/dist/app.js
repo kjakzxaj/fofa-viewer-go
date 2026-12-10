@@ -66,6 +66,15 @@ function renderHome() {
   main.innerHTML = `
     <div class="home-page">
       <div class="home-cards">
+        <div class="tool-card tool-card-wide collect-card">
+          <h3>根域资产采集</h3>
+          <p>输入一个或多个根域名，自动翻页拉取 FOFA 全部结果（多域合并为一次查询，结果自动去重）。</p>
+          <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
+          <div class="row" style="margin-top:10px">
+            <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
+            <span id="collect-hint" class="collect-hint"></span>
+          </div>
+        </div>
         <div class="tool-card">
           <h3>计算证书序列号</h3>
           <p>将 16 进制证书序列号转为 FOFA <code>cert=</code> 查询</p>
@@ -98,6 +107,30 @@ function renderHome() {
         </table>
       </div>
     </div>`;
+  const collectBtn = document.getElementById("root-collect-go");
+  const collectHint = document.getElementById("collect-hint");
+  collectBtn.onclick = async () => {
+    if (await App().IsCollecting()) {
+      alert("已有采集任务在进行中");
+      return;
+    }
+    const text = document.getElementById("root-domains").value;
+    collectBtn.disabled = true;
+    collectHint.textContent = "正在启动…";
+    try {
+      await App().StartRootDomainCollect({
+        domainsText: text,
+        excludeHoneypot: document.getElementById("chk-honey").checked,
+        full: document.getElementById("chk-full").checked,
+        fields: selectedFields(),
+      });
+    } catch (e) {
+      alert(e);
+      collectBtn.disabled = false;
+      collectHint.textContent = "";
+    }
+  };
+
   document.getElementById("cert-go").onclick = async () => {
     const q = await App().CalcCertSerial(document.getElementById("cert-hex").value);
     if (q) runSearch(q);
@@ -435,6 +468,33 @@ document.getElementById("menu-rule").onclick = async () => {
 };
 
 Runtime()?.EventsOn?.("quota", (msg) => setStatus(msg));
+
+Runtime()?.EventsOn?.("collect-progress", (p) => {
+  if (p && p.message) setStatus(p.message, "busy");
+  const hint = document.getElementById("collect-hint");
+  if (hint && p) hint.textContent = p.message || "";
+});
+
+Runtime()?.EventsOn?.("collect-done", (tab) => {
+  const btn = document.getElementById("root-collect-go");
+  if (btn) btn.disabled = false;
+  const hint = document.getElementById("collect-hint");
+  if (hint) hint.textContent = "";
+  if (!tab) return;
+  state.tabs[tab.id] = { ...tab, rows: tab.rows || [] };
+  state.activeTab = tab.id;
+  renderTabHeaders();
+  renderTabContent();
+  setStatus(`采集完成：已打开标签「${tab.title}」`);
+});
+
+Runtime()?.EventsOn?.("collect-error", (msg) => {
+  const btn = document.getElementById("root-collect-go");
+  if (btn) btn.disabled = false;
+  document.getElementById("collect-hint").textContent = "";
+  alert("采集失败：" + msg);
+  setStatus("就绪", "error");
+});
 
 renderTabHeaders();
 renderHome();

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -22,12 +23,13 @@ import (
 )
 
 type App struct {
-	ctx     context.Context
-	baseDir string
-	mu      sync.Mutex
-	cfg     config.Settings
-	tabs    map[string]*TabState
-	history []string
+	ctx        context.Context
+	baseDir    string
+	mu         sync.Mutex
+	cfg        config.Settings
+	tabs       map[string]*TabState
+	history    []string
+	collecting atomic.Bool
 }
 
 type TabState struct {
