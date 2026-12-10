@@ -125,6 +125,8 @@ export namespace main {
 	    full: boolean;
 	    fields: string[];
 	    deepExpand: boolean;
+	    scope: string;
+	    capAt10k: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RootDomainCollectRequest(source);
@@ -138,6 +140,8 @@ export namespace main {
 	        this.full = source["full"];
 	        this.fields = source["fields"];
 	        this.deepExpand = source["deepExpand"];
+	        this.scope = source["scope"];
+	        this.capAt10k = source["capAt10k"];
 	    }
 	}
 	export class SearchRequest {

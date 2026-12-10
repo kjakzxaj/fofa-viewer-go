@@ -434,16 +434,69 @@ func (a *App) Export(req ExportRequest) (string, error) {
 			runtime.EventsEmit(a.ctx, "export-progress", i, pages)
 		}
 	} else {
-		for _, r := range tab.Rows {
-			er := data.ExportRow{
-				Host: r.Host, Title: r.Title, IP: r.IP, Domain: r.Domain, Port: r.Port,
-				Protocol: r.Protocol, Server: r.Server, Fid: r.Fid, OS: r.OS, ICP: r.ICP,
-				Product: r.Product, CertCN: r.CertCN, CertOrg: r.CertOrg, LastUpdateTime: r.LastUpdateTime,
-			}
-			data.AppendExport(&excel, er)
-		}
+		return a.exportRowsInVolumes(outPath, tab.Title, tab.Rows, req.Fields)
 	}
-	return export.WritePath(outPath, tab.Title, excel, export.CollectURLs(urlSet), req.Fields, "")
+	return a.exportExcelInVolumes(outPath, tab.Title, excel, export.CollectURLs(urlSet), req.Fields, "")
+}
+
+func rowsToExport(list []data.Row) []data.ExportRow {
+	out := make([]data.ExportRow, 0, len(list))
+	for _, r := range list {
+		out = append(out, data.ExportRow{
+			Host: r.Host, Title: r.Title, IP: r.IP, Domain: r.Domain, Port: r.Port,
+			Protocol: r.Protocol, Server: r.Server, Fid: r.Fid, OS: r.OS, ICP: r.ICP,
+			Product: r.Product, CertCN: r.CertCN, CertOrg: r.CertOrg, LastUpdateTime: r.LastUpdateTime,
+		})
+	}
+	return out
+}
+
+func (a *App) exportRowsInVolumes(outPath, title string, rows []data.Row, extraFields []string) (string, error) {
+	max := data.FOFAExportMaxRows
+	if len(rows) <= max {
+		return export.WritePath(outPath, title, rowsToExport(rows), nil, extraFields, "")
+	}
+	var paths []string
+	parts := int(math.Ceil(float64(len(rows)) / float64(max)))
+	for part := 1; part <= parts; part++ {
+		off := (part - 1) * max
+		end := off + max
+		if end > len(rows) {
+			end = len(rows)
+		}
+		subTitle := fmt.Sprintf("%s（第 %d/%d 卷，共 %d 条）", title, part, parts, end-off)
+		p, err := export.WritePath(export.PartPath(outPath, part), subTitle, rowsToExport(rows[off:end]), nil, extraFields, "")
+		if err != nil {
+			return "", err
+		}
+		paths = append(paths, p)
+		runtime.EventsEmit(a.ctx, "export-progress", part, parts)
+	}
+	return strings.Join(paths, "\n"), nil
+}
+
+func (a *App) exportExcelInVolumes(outPath, title string, excel []data.ExportRow, urls []string, extraFields []string, errPages string) (string, error) {
+	max := data.FOFAExportMaxRows
+	if len(excel) <= max {
+		return export.WritePath(outPath, title, excel, urls, extraFields, errPages)
+	}
+	var paths []string
+	parts := int(math.Ceil(float64(len(excel)) / float64(max)))
+	for part := 1; part <= parts; part++ {
+		off := (part - 1) * max
+		end := off + max
+		if end > len(excel) {
+			end = len(excel)
+		}
+		subTitle := fmt.Sprintf("%s（第 %d/%d 卷）", title, part, parts)
+		p, err := export.WritePath(export.PartPath(outPath, part), subTitle, excel[off:end], urls, extraFields, errPages)
+		if err != nil {
+			return "", err
+		}
+		paths = append(paths, p)
+		runtime.EventsEmit(a.ctx, "export-progress", part, parts)
+	}
+	return strings.Join(paths, "\n"), nil
 }
 
 func (a *App) emitQuota() {

@@ -162,7 +162,15 @@
     <div class="modal-backdrop" data-dismiss="modal-collect"></div>
     <div class="modal-box modal-box-wide">
       <h2>根域采集 — 查询预览</h2>
-      <p class="modal-msg">将<strong>一个根域一个根域</strong>依次查询，资产合并到<strong>同一张表</strong>，完成后可直接导出。单域语法见下方（仅 1 个根域时可改）。</p>
+      <p class="modal-msg">将<strong>一个根域一个根域</strong>依次查询，资产合并到<strong>同一张表</strong>。默认「推荐」语法不含证书泛匹配，体量远小于旧版 5 段 OR；超过 1 万条导出会自动分卷。</p>
+      <label class="field">采集范围
+        <select id="collect-scope" class="input">
+          <option value="standard" selected>推荐 — domain + host（子域/主站）</option>
+          <option value="compact">精简 — 仅 domain=（最少）</option>
+          <option value="full">全面 — 站点 + 证书（分两段 GET，体量大）</option>
+        </select>
+      </label>
+      <label class="chip" style="display:inline-flex;margin:8px 12px 8px 0"><input type="checkbox" id="collect-cap-10k" /> 合并表不超过 1 万条（多根域时便于单次导出）</label>
       <label class="chip" style="display:inline-flex;margin-bottom:12px"><input type="checkbox" id="collect-deep-expand" /> 深度扩展（icp/C 段/证书/Favicon 等，更慢、耗 API）</label>
       <label class="field">FOFA 查询语句
         <textarea id="collect-query-preview" class="input textarea" rows="6"></textarea>

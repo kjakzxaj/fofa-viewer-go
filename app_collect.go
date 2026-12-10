@@ -22,6 +22,8 @@ type RootDomainCollectRequest struct {
 	Full            bool     `json:"full"`
 	Fields          []string `json:"fields"`
 	DeepExpand      bool     `json:"deepExpand"`
+	Scope           string   `json:"scope"`
+	CapAt10k        bool     `json:"capAt10k"`
 }
 
 type CollectProgress struct {
@@ -38,24 +40,37 @@ func (a *App) IsCollecting() bool {
 }
 
 // PreviewRootDomainCollect returns phase-1 FOFA syntax hint (before honeypot wrapper).
-func (a *App) PreviewRootDomainCollect(domainsText string) (string, error) {
+func (a *App) PreviewRootDomainCollect(domainsText, scope string) (string, error) {
+	scope = data.NormalizeCollectScope(scope)
 	domains := data.ParseRootDomains(domainsText)
 	if len(domains) == 0 {
 		return "", fmt.Errorf("请填写至少一个有效的根域名")
 	}
+	tpl := data.RootDomainPreviewQuery(domains[0], scope)
 	if len(domains) == 1 {
-		return data.RootDomainCollectClauses(domains[0]), nil
+		return tpl, nil
 	}
-	tpl := data.RootDomainCollectClauses(domains[0])
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("# 将按顺序逐个查询 %d 个根域，结果合并到同一张表，可直接导出。\n", len(domains)))
-	b.WriteString("# 每个根域单独 1 次 GET（避免 URL 过长）。根域列表：\n")
+	b.WriteString(fmt.Sprintf("# 将按顺序逐个查询 %d 个根域，结果合并到同一张表（超过 1 万条时可分卷导出）。\n", len(domains)))
+	b.WriteString("# 采集范围：" + scopeDesc(scope) + "\n")
+	b.WriteString("# 根域列表：\n")
 	for i, d := range domains {
 		b.WriteString(fmt.Sprintf("#   %d. %s\n", i+1, d))
 	}
-	b.WriteString("# 单域语法模板（仅 1 个根域时可编辑；多根域时每个根域自动套用此结构）：\n\n")
+	b.WriteString("# 单域模板（仅 1 个根域时可编辑；多根域时按「采集范围」自动套用）：\n\n")
 	b.WriteString(tpl)
 	return b.String(), nil
+}
+
+func scopeDesc(scope string) string {
+	switch scope {
+	case data.CollectScopeCompact:
+		return "精简（仅 domain=）"
+	case data.CollectScopeFull:
+		return "全面（站点 + 证书分段查询）"
+	default:
+		return "推荐（domain + host，不含证书泛匹配）"
+	}
 }
 
 // StartRootDomainCollect fetches all FOFA pages for the given root domain(s) asynchronously.
@@ -107,7 +122,13 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		Message: fmt.Sprintf("按根域采集：共 %d 个，合并为一张表", len(domains)),
 	})
 
-	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count); err != nil {
+	mergeCap := 0
+	if req.CapAt10k {
+		mergeCap = data.FOFAExportMaxRows
+	}
+	req.Scope = data.NormalizeCollectScope(req.Scope)
+
+	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count, mergeCap); err != nil {
 		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
 		return
 	}
@@ -189,28 +210,43 @@ func stripPreviewComments(s string) string {
 	return strings.TrimSpace(strings.Join(kept, "\n"))
 }
 
-func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custom string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int) error {
+func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custom string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, mergeCap int) error {
 	if len(domains) == 0 {
 		if custom == "" {
 			return fmt.Errorf("无有效根域或查询语句")
 		}
 		_, q := data.BuildQuery(custom, req.ExcludeHoneypot)
 		tab.Query = q
-		return a.fetchAllPages(client, q, req.Full, fields, tab, count, "自定义查询")
+		return a.fetchAllPages(client, q, req.Full, fields, tab, count, "自定义查询", mergeCap)
 	}
 	for i, d := range domains {
-		q0 := data.RootDomainCollectClauses(d)
+		if mergeCap > 0 && len(tab.Rows) >= mergeCap {
+			a.emitCollect(CollectProgress{
+				Message: fmt.Sprintf("已达合并上限 %d 条，跳过剩余根域", mergeCap),
+			})
+			break
+		}
+		queries := data.RootDomainPhase1Queries(d, req.Scope)
 		if len(domains) == 1 && custom != "" {
-			q0 = custom
+			queries = []string{custom}
 		}
-		_, q := data.BuildQuery(q0, req.ExcludeHoneypot)
-		if tab.Query == "" {
-			tab.Query = q
-		}
-		label := fmt.Sprintf("根域 %d/%d [%s]", i+1, len(domains), d)
-		a.emitCollect(CollectProgress{Phase: "root", Message: label})
-		if err := a.fetchAllPages(client, q, req.Full, fields, tab, count, label); err != nil {
-			return err
+		rootLabel := fmt.Sprintf("根域 %d/%d [%s]", i+1, len(domains), d)
+		a.emitCollect(CollectProgress{Phase: "root", Message: rootLabel})
+		for seg, q0 := range queries {
+			if mergeCap > 0 && len(tab.Rows) >= mergeCap {
+				break
+			}
+			_, q := data.BuildQuery(q0, req.ExcludeHoneypot)
+			if tab.Query == "" {
+				tab.Query = q
+			}
+			label := rootLabel
+			if len(queries) > 1 {
+				label = fmt.Sprintf("%s — 第 %d/%d 段", rootLabel, seg+1, len(queries))
+			}
+			if err := a.fetchAllPages(client, q, req.Full, fields, tab, count, label, mergeCap); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -232,10 +268,14 @@ func (a *App) finishCollectTab(tab *TabState, count int, cfg config.Settings) {
 	}
 
 	runtime.EventsEmit(a.ctx, "collect-done", tab)
+	msg := fmt.Sprintf("采集完成：一张表共 %d 条（已去重），可点导出", tab.Loaded)
+	if tab.Loaded > data.FOFAExportMaxRows {
+		msg += fmt.Sprintf("；超过 %d 条，导出将自动分卷为多个 xlsx", data.FOFAExportMaxRows)
+	}
 	a.emitCollect(CollectProgress{
 		Loaded:  tab.Loaded,
 		Total:   tab.Total,
-		Message: fmt.Sprintf("采集完成：一张表共 %d 条（已去重），可点导出", tab.Loaded),
+		Message: msg,
 	})
 }
 
@@ -246,12 +286,12 @@ func (a *App) runORQueries(client *fofa.Client, queries []string, req RootDomain
 			continue
 		}
 		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
-		_ = a.fetchAllPages(client, q, req.Full, fields, tab, count, label)
+		_ = a.fetchAllPages(client, q, req.Full, fields, tab, count, label, 0)
 		time.Sleep(250 * time.Millisecond)
 	}
 }
 
-func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fields []string, tab *TabState, count *int, label string) error {
+func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fields []string, tab *TabState, count *int, label string, mergeCap int) error {
 	next := ""
 	page := 0
 	a.mu.Lock()
@@ -261,6 +301,12 @@ func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fie
 		pageSize = 100
 	}
 	for {
+		if mergeCap > 0 && len(tab.Rows) >= mergeCap {
+			a.emitCollect(CollectProgress{
+				Message: fmt.Sprintf("%s — 已达合并上限 %d 条，停止翻页", label, mergeCap),
+			})
+			break
+		}
 		page++
 		url := client.SearchURL(apiQuery, full, next)
 		code, body, err := client.Get(url)

@@ -57,7 +57,7 @@ func BuildRootDomainQuery(domains []string) string {
 	})
 }
 
-// RootDomainCollectClauses is FOFA syntax for one root domain (phase-1).
+// RootDomainCollectClauses is the legacy «全面» single OR (5 clauses); prefer RootDomainPhase1Queries.
 func RootDomainCollectClauses(domain string) string {
 	parts := []string{
 		fmt.Sprintf(`domain="%s"`, domain),

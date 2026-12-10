@@ -36,6 +36,18 @@ func DefaultFilename(tabTitle string) string {
 	return SanitizeFilename(tabTitle)
 }
 
+// PartPath inserts _partN before .xlsx for multi-volume export (part 1 keeps the original name).
+func PartPath(outPath string, part int) string {
+	if part <= 1 {
+		return outPath
+	}
+	outPath = filepath.Clean(outPath)
+	ext := filepath.Ext(outPath)
+	base := strings.TrimSuffix(filepath.Base(outPath), ext)
+	dir := filepath.Dir(outPath)
+	return filepath.Join(dir, fmt.Sprintf("%s_%d%s", base, part, ext))
+}
+
 func WritePath(outPath, tabTitle string, rows []data.ExportRow, urls []string, extraFields []string, errPages string) (string, error) {
 	f := excelize.NewFile()
 	defer f.Close()

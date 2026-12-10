@@ -96,7 +96,7 @@ function renderHome() {
       <div class="home-cards">
         <div class="tool-card tool-card-wide collect-card">
           <h3>根域资产采集</h3>
-          <p>按根域逐个查询，合并成一张结果表，支持导出；可选深度扩展（采集前可预览单域语法）。</p>
+          <p>按根域逐个查询，合并成一张表；默认「domain+host」语法控量，超过 1 万条可分卷导出。</p>
           <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
           <div class="row" style="margin-top:10px">
             <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
@@ -148,7 +148,8 @@ function renderHome() {
       return;
     }
     try {
-      const preview = await App().PreviewRootDomainCollect(text);
+      const scope = document.getElementById("collect-scope")?.value || "standard";
+      const preview = await App().PreviewRootDomainCollect(text, scope);
       document.getElementById("collect-query-preview").value = preview;
       document.getElementById("modal-collect").dataset.domains = text;
       showModal("modal-collect");
@@ -475,6 +476,16 @@ document.getElementById("cfg-save").onclick = async () => {
   }
 };
 
+document.getElementById("collect-scope")?.addEventListener("change", async () => {
+  const modal = document.getElementById("modal-collect");
+  const text = modal.dataset.domains || document.getElementById("root-domains").value.trim();
+  if (!text || modal.classList.contains("hidden")) return;
+  try {
+    const scope = document.getElementById("collect-scope").value;
+    document.getElementById("collect-query-preview").value = await App().PreviewRootDomainCollect(text, scope);
+  } catch (_) { /* ignore */ }
+});
+
 document.getElementById("collect-preview-start").onclick = async () => {
   const modal = document.getElementById("modal-collect");
   const domainsText = modal.dataset.domains || "";
@@ -496,6 +507,8 @@ document.getElementById("collect-preview-start").onclick = async () => {
       full: document.getElementById("chk-full").checked,
       fields: selectedFields(),
       deepExpand: document.getElementById("collect-deep-expand").checked,
+      scope: document.getElementById("collect-scope").value,
+      capAt10k: document.getElementById("collect-cap-10k").checked,
     });
   } catch (e) {
     uiError(e);
