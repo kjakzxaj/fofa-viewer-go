@@ -124,6 +124,7 @@ export namespace main {
 	    excludeHoneypot: boolean;
 	    full: boolean;
 	    fields: string[];
+	    deepExpand: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RootDomainCollectRequest(source);
@@ -136,6 +137,7 @@ export namespace main {
 	        this.excludeHoneypot = source["excludeHoneypot"];
 	        this.full = source["full"];
 	        this.fields = source["fields"];
+	        this.deepExpand = source["deepExpand"];
 	    }
 	}
 	export class SearchRequest {
