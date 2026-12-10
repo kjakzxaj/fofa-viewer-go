@@ -23,8 +23,13 @@ function selectedFields() {
   return Object.keys(FIELD_MAP).filter((k) => document.getElementById(FIELD_MAP[k]).checked);
 }
 
-function setStatus(msg) {
-  document.getElementById("status").textContent = msg || "OK";
+function setStatus(msg, kind) {
+  const text = msg || "就绪";
+  document.getElementById("status").textContent = text;
+  const bar = document.querySelector(".statusbar");
+  bar.classList.remove("busy", "error");
+  if (kind === "busy" || /查询|加载|导出/.test(text)) bar.classList.add("busy");
+  else if (kind === "error") bar.classList.add("error");
 }
 
 function renderTabHeaders() {
@@ -59,27 +64,39 @@ function switchTab(id) {
 function renderHome() {
   const main = document.getElementById("tab-content");
   main.innerHTML = `
-    <div class="home-block">
-      <strong>计算证书序列号</strong>
-      <input id="cert-hex" style="width:400px" placeholder="请将16进制证书序列号粘贴到此处！" />
-      <button id="cert-go">计算并查询</button>
-    </div>
-    <div class="home-block">
-      <strong>计算favicon hash</strong>
-      <input id="fav-in" style="width:400px" placeholder="请将网站的Favicon的URL粘贴到此处！" />
-      <button id="fav-go">计算并查询</button>
-    </div>
-    <div class="syntax-box">
-      <h3>查询语法参考</h3>
-      <p>查询默认搜索网站标题、网站内容、URL。使用 <code>==</code> 精确匹配可加快查询速度。</p>
-      <p><strong>高级搜索</strong>：支持 <code>&&</code>（与）、<code>||</code>（或）、<code>!=</code>（非）。</p>
-      <table>
-        <tr><th>例句(点击可去搜索)</th><th>用途说明</th></tr>
-        <tr><td><a href="#" data-q='title="beijing"'>title="beijing"</a></td><td>从标题中搜索包含北京的网站</td></tr>
-        <tr><td><a href="#" data-q='header="elastic"'>header="elastic"</a></td><td>从 http 头中搜索 elastic</td></tr>
-        <tr><td><a href="#" data-q='domain="baidu.com"'>domain="baidu.com"</a></td><td>搜索根域名带有 baidu.com 的网站</td></tr>
-        <tr><td><a href="#" data-q='ip="1.2.3.4"'>ip="1.2.3.4"</a></td><td>搜索 IP 为 1.2.3.4 的资产</td></tr>
-      </table>
+    <div class="home-page">
+      <div class="home-cards">
+        <div class="tool-card">
+          <h3>计算证书序列号</h3>
+          <p>将 16 进制证书序列号转为 FOFA <code>cert=</code> 查询</p>
+          <div class="row">
+            <input id="cert-hex" class="input" placeholder="请将16进制证书序列号粘贴到此处！" />
+            <button type="button" id="cert-go" class="btn btn-primary">计算并查询</button>
+          </div>
+        </div>
+        <div class="tool-card">
+          <h3>计算 favicon hash</h3>
+          <p>支持 Favicon URL 或本地图片路径</p>
+          <div class="row">
+            <input id="fav-in" class="input" placeholder="请将网站的 Favicon URL 粘贴到此处！" />
+            <button type="button" id="fav-go" class="btn btn-primary">计算并查询</button>
+          </div>
+        </div>
+      </div>
+      <div class="syntax-card">
+        <h3>查询语法参考</h3>
+        <p class="lead">查询默认搜索网站标题、网站内容、URL。使用 <code>==</code> 精确匹配可加快查询速度。</p>
+        <p class="lead"><strong>高级搜索</strong>：支持 <code>&&</code>（与）、<code>||</code>（或）、<code>!=</code>（非）。</p>
+        <table class="syntax-table">
+          <thead><tr><th>例句（点击可去搜索）</th><th>用途说明</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#" data-q='title="beijing"'>title="beijing"</a></td><td>从标题中搜索包含北京的网站</td></tr>
+            <tr><td><a href="#" data-q='header="elastic"'>header="elastic"</a></td><td>从 HTTP 头中搜索 elastic</td></tr>
+            <tr><td><a href="#" data-q='domain="baidu.com"'>domain="baidu.com"</a></td><td>搜索根域名为 baidu.com 的网站</td></tr>
+            <tr><td><a href="#" data-q='ip="1.2.3.4"'>ip="1.2.3.4"</a></td><td>搜索 IP 为 1.2.3.4 的资产</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>`;
   document.getElementById("cert-go").onclick = async () => {
     const q = await App().CalcCertSerial(document.getElementById("cert-hex").value);
@@ -123,7 +140,7 @@ function renderTable(tab) {
     protocol: "协议", server: "Server指纹", os: "os", icp: "icp", certCN: "证书绑定的域名",
     certOrg: "证书所属组织", product: "产品指纹", fid: "Fid", lastUpdateTime: "最近更新时间",
   };
-  let html = `<div class="table-wrap"><table><thead><tr>`;
+  let html = `<div class="table-wrap"><table class="data-table"><thead><tr>`;
   cols.forEach((c) => (html += `<th>${labels[c] || c}</th>`));
   html += `</tr></thead><tbody>`;
   (tab.rows || []).forEach((r, idx) => {
@@ -181,7 +198,7 @@ function escapeHtml(s) {
 async function runSearch(query) {
   if (!query) query = document.getElementById("query-input").value;
   if (!query.trim()) return;
-  setStatus("查询中…");
+  setStatus("查询中…", "busy");
   try {
     const tab = await App().Search({
       query: query.trim(),
@@ -195,7 +212,7 @@ async function runSearch(query) {
     renderTabContent();
   } catch (e) {
     alert(e);
-    setStatus("OK");
+    setStatus("就绪");
   }
 }
 
@@ -306,7 +323,7 @@ document.getElementById("btn-export").onclick = async () => {
   if (pages) maxPages = parseInt(pages, 10) || 0;
   const dir = await App().PickDirectory();
   if (!dir) return;
-  setStatus("正在导出…");
+  setStatus("正在导出…", "busy");
   try {
     const path = await App().Export({
       tabId: id,
@@ -319,8 +336,12 @@ document.getElementById("btn-export").onclick = async () => {
   } catch (e) {
     alert("导出失败：" + e);
   }
-  setStatus("OK");
+  setStatus("就绪");
 };
+
+document.getElementById("cfg-backdrop")?.addEventListener("click", () =>
+  document.getElementById("modal-config").classList.add("hidden")
+);
 
 document.getElementById("close-options").onchange = (e) => {
   const v = e.target.value;
