@@ -21,6 +21,7 @@ type RootDomainCollectRequest struct {
 	ExcludeHoneypot bool     `json:"excludeHoneypot"`
 	Full            bool     `json:"full"`
 	Fields          []string `json:"fields"`
+	DeepExpand      bool     `json:"deepExpand"`
 }
 
 type CollectProgress struct {
@@ -46,12 +47,15 @@ func (a *App) PreviewRootDomainCollect(domainsText string) (string, error) {
 		return data.RootDomainCollectClauses(domains[0]), nil
 	}
 	tpl := data.RootDomainCollectClauses(domains[0])
-	return fmt.Sprintf(
-		"# 共 %d 个根域：阶段①将分别发起 %d 次 GET 请求（每域一条，避免 qbase64 URL 过长）\n"+
-			"# FOFA 为 GET，整段 OR 合成一条时易出现 414/502。\n"+
-			"# 下方为单域模板；多域时程序会对每个根域各执行一次相同结构（可编辑单域模板）。\n\n%s",
-		len(domains), len(domains), tpl,
-	), nil
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("# 将按顺序逐个查询 %d 个根域，结果合并到同一张表，可直接导出。\n", len(domains)))
+	b.WriteString("# 每个根域单独 1 次 GET（避免 URL 过长）。根域列表：\n")
+	for i, d := range domains {
+		b.WriteString(fmt.Sprintf("#   %d. %s\n", i+1, d))
+	}
+	b.WriteString("# 单域语法模板（仅 1 个根域时可编辑；多根域时每个根域自动套用此结构）：\n\n")
+	b.WriteString(tpl)
+	return b.String(), nil
 }
 
 // StartRootDomainCollect fetches all FOFA pages for the given root domain(s) asynchronously.
@@ -77,29 +81,10 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 
 	fields := data.EnsureCollectFields(req.Fields)
 
-	custom := strings.TrimSpace(req.CustomQuery)
-	// Strip preview comments if user left them in
-	if strings.HasPrefix(custom, "#") {
-		lines := strings.Split(custom, "\n")
-		var kept []string
-		for _, ln := range lines {
-			if strings.HasPrefix(strings.TrimSpace(ln), "#") {
-				continue
-			}
-			kept = append(kept, ln)
-		}
-		custom = strings.TrimSpace(strings.Join(kept, "\n"))
-	}
+	custom := stripPreviewComments(strings.TrimSpace(req.CustomQuery))
 
 	client := fofa.NewClient(cfg)
 	client.SetAdditionalFields(fields)
-	urlLen := func(q string) int { return client.GETLength(q, req.Full) }
-
-	phase1 := data.Phase1Queries(domains, custom, urlLen)
-	if len(phase1) == 0 {
-		runtime.EventsEmit(a.ctx, "collect-error", "无有效查询语句")
-		return
-	}
 
 	tabTitle := data.RootCollectTabTitle(domains)
 	if len(domains) == 0 {
@@ -109,27 +94,31 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		tabTitle = "(*)" + tabTitle
 	}
 
-	_, apiQuery0 := data.BuildQuery(phase1[0], req.ExcludeHoneypot)
 	tab := &TabState{
 		ID:      fmt.Sprintf("tab-%d", time.Now().UnixNano()),
 		Title:   tabTitle,
-		Query:   apiQuery0,
+		Query:   "",
 		Loading: true,
 	}
 	count := 0
 
 	a.emitCollect(CollectProgress{
-		Phase:   "phase1",
-		Message: fmt.Sprintf("全面采集 ①：主查询 — %d 个根域，%d 次 GET", len(domains), len(phase1)),
+		Phase:   "roots",
+		Message: fmt.Sprintf("按根域采集：共 %d 个，合并为一张表", len(domains)),
 	})
 
-	for i, q0 := range phase1 {
-		_, q := data.BuildQuery(q0, req.ExcludeHoneypot)
-		label := fmt.Sprintf("① 主查询 %d/%d", i+1, len(phase1))
-		if err := a.fetchAllPages(client, q, req.Full, fields, tab, &count, label); err != nil {
-			runtime.EventsEmit(a.ctx, "collect-error", err.Error())
-			return
-		}
+	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count); err != nil {
+		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
+		return
+	}
+	tab.Query = tabTitle
+
+	if !req.DeepExpand {
+		tab.HasMore = false
+		tab.Loading = false
+		tab.Loaded = len(tab.Rows)
+		a.finishCollectTab(tab, count, cfg)
+		return
 	}
 
 	discovered := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)
@@ -182,6 +171,52 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 	finalICP := data.DeriveICPOrgQueries(tab.Rows)
 	a.runORQueries(client, finalICP, req, fields, tab, &count, "⑧ icp/org补采")
 
+	a.finishCollectTab(tab, count, cfg)
+}
+
+func stripPreviewComments(s string) string {
+	if s == "" {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	var kept []string
+	for _, ln := range lines {
+		if strings.HasPrefix(strings.TrimSpace(ln), "#") {
+			continue
+		}
+		kept = append(kept, ln)
+	}
+	return strings.TrimSpace(strings.Join(kept, "\n"))
+}
+
+func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custom string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int) error {
+	if len(domains) == 0 {
+		if custom == "" {
+			return fmt.Errorf("无有效根域或查询语句")
+		}
+		_, q := data.BuildQuery(custom, req.ExcludeHoneypot)
+		tab.Query = q
+		return a.fetchAllPages(client, q, req.Full, fields, tab, count, "自定义查询")
+	}
+	for i, d := range domains {
+		q0 := data.RootDomainCollectClauses(d)
+		if len(domains) == 1 && custom != "" {
+			q0 = custom
+		}
+		_, q := data.BuildQuery(q0, req.ExcludeHoneypot)
+		if tab.Query == "" {
+			tab.Query = q
+		}
+		label := fmt.Sprintf("根域 %d/%d [%s]", i+1, len(domains), d)
+		a.emitCollect(CollectProgress{Phase: "root", Message: label})
+		if err := a.fetchAllPages(client, q, req.Full, fields, tab, count, label); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) finishCollectTab(tab *TabState, count int, cfg config.Settings) {
 	tab.HasMore = false
 	tab.Loading = false
 	tab.Loaded = len(tab.Rows)
@@ -200,7 +235,7 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 	a.emitCollect(CollectProgress{
 		Loaded:  tab.Loaded,
 		Total:   tab.Total,
-		Message: fmt.Sprintf("采集完成：合并去重后共 %d 条", tab.Loaded),
+		Message: fmt.Sprintf("采集完成：一张表共 %d 条（已去重），可点导出", tab.Loaded),
 	})
 }
 

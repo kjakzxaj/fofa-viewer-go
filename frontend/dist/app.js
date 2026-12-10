@@ -96,7 +96,7 @@ function renderHome() {
       <div class="home-cards">
         <div class="tool-card tool-card-wide collect-card">
           <h3>根域资产采集</h3>
-          <p>一次性全面采集：主查询 + 子域反推 + 备案/组织 + 证书/C 段/Favicon 等多轮扩展，合并去重（采集前可预览编辑主语句）。</p>
+          <p>按根域逐个查询，合并成一张结果表，支持导出；可选深度扩展（采集前可预览单域语法）。</p>
           <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
           <div class="row" style="margin-top:10px">
             <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
@@ -495,6 +495,7 @@ document.getElementById("collect-preview-start").onclick = async () => {
       excludeHoneypot: document.getElementById("chk-honey").checked,
       full: document.getElementById("chk-full").checked,
       fields: selectedFields(),
+      deepExpand: document.getElementById("collect-deep-expand").checked,
     });
   } catch (e) {
     uiError(e);

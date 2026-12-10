@@ -162,7 +162,8 @@
     <div class="modal-backdrop" data-dismiss="modal-collect"></div>
     <div class="modal-box modal-box-wide">
       <h2>根域采集 — 查询预览</h2>
-      <p class="modal-msg">下方为第 ① 步主查询（可编辑）。确认后将<strong>一次性</strong>串联：结果子域、两轮 icp/org、证书 CN、C 段、证书序列号、Favicon 及补采轮，全部合并到一个标签并去重（消耗较多 API）。</p>
+      <p class="modal-msg">将<strong>一个根域一个根域</strong>依次查询，资产合并到<strong>同一张表</strong>，完成后可直接导出。单域语法见下方（仅 1 个根域时可改）。</p>
+      <label class="chip" style="display:inline-flex;margin-bottom:12px"><input type="checkbox" id="collect-deep-expand" /> 深度扩展（icp/C 段/证书/Favicon 等，更慢、耗 API）</label>
       <label class="field">FOFA 查询语句
         <textarea id="collect-query-preview" class="input textarea" rows="6"></textarea>
       </label>
