@@ -67,9 +67,9 @@ func scopeDesc(scope string) string {
 	case data.CollectScopeCompact:
 		return "精简（仅 domain=）"
 	case data.CollectScopeFull:
-		return "全面（站点 + 证书分段查询）"
+		return "全面（domain + 证书分段）"
 	default:
-		return "推荐（domain + host，不含证书泛匹配）"
+		return "推荐（仅 domain=，FOFA 根域算法）"
 	}
 }
 
@@ -128,7 +128,7 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 	}
 	req.Scope = data.NormalizeCollectScope(req.Scope)
 
-	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count, mergeCap); err != nil {
+	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count, mergeCap, domains); err != nil {
 		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
 		return
 	}
@@ -144,21 +144,21 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 
 	discovered := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)
 	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ②：从结果反推子域 — %d 条", len(discovered))})
-	a.runORQueries(client, discovered, req, fields, tab, &count, "② 结果子域")
+	a.runORQueries(client, discovered, req, fields, tab, &count, "② 结果子域", domains)
 
 	for round := 1; round <= 2; round++ {
 		icpOrg := data.DeriveICPOrgQueries(tab.Rows)
 		a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ③ 备案/组织（第 %d 轮）— %d 条", round, len(icpOrg))})
-		a.runORQueries(client, icpOrg, req, fields, tab, &count, fmt.Sprintf("③ icp/org R%d", round))
+		a.runORQueries(client, icpOrg, req, fields, tab, &count, fmt.Sprintf("③ icp/org R%d", round), domains)
 	}
 
 	certCN := data.DeriveCertSubjectCNQueries(tab.Rows)
 	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ④：结果证书 CN — %d 条", len(certCN))})
-	a.runORQueries(client, certCN, req, fields, tab, &count, "④ cert.subject(CN)")
+	a.runORQueries(client, certCN, req, fields, tab, &count, "④ cert.subject(CN)", domains)
 
 	cseg := data.DeriveCSegmentQueries(tab.Rows, data.MaxCSegment)
 	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑤：C 段扩展 — %d 条（可能含关联 IP 资产）", len(cseg))})
-	a.runORQueries(client, cseg, req, fields, tab, &count, "⑤ C段")
+	a.runORQueries(client, cseg, req, fields, tab, &count, "⑤ C段", domains)
 
 	certHosts := data.UniqueHostsForCert(tab.Rows, data.MaxDeepHosts)
 	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑥：证书序列号探测 — %d 个 HTTPS 主机", len(certHosts))})
@@ -171,7 +171,7 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	a.runORQueries(client, certQueries, req, fields, tab, &count, "⑥ cert序列号")
+	a.runORQueries(client, certQueries, req, fields, tab, &count, "⑥ cert序列号", domains)
 
 	favHosts := data.UniqueHostsForFavicon(tab.Rows, data.MaxDeepHosts)
 	a.emitCollect(CollectProgress{Message: fmt.Sprintf("全面采集 ⑦：Favicon — %d 个站点", len(favHosts))})
@@ -184,13 +184,13 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	a.runORQueries(client, iconQueries, req, fields, tab, &count, "⑦ icon_hash")
+	a.runORQueries(client, iconQueries, req, fields, tab, &count, "⑦ icon_hash", domains)
 
 	// Final sweep: new rows from above may yield more icp/org/subdomains
 	moreDisc := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)
-	a.runORQueries(client, moreDisc, req, fields, tab, &count, "⑧ 子域补采")
+	a.runORQueries(client, moreDisc, req, fields, tab, &count, "⑧ 子域补采", domains)
 	finalICP := data.DeriveICPOrgQueries(tab.Rows)
-	a.runORQueries(client, finalICP, req, fields, tab, &count, "⑧ icp/org补采")
+	a.runORQueries(client, finalICP, req, fields, tab, &count, "⑧ icp/org补采", domains)
 
 	a.finishCollectTab(tab, count, cfg)
 }
@@ -210,14 +210,14 @@ func stripPreviewComments(s string) string {
 	return strings.TrimSpace(strings.Join(kept, "\n"))
 }
 
-func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custom string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, mergeCap int) error {
+func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custom string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, mergeCap int, rootFilter []string) error {
 	if len(domains) == 0 {
 		if custom == "" {
 			return fmt.Errorf("无有效根域或查询语句")
 		}
 		_, q := data.BuildQuery(custom, req.ExcludeHoneypot)
 		tab.Query = q
-		return a.fetchAllPages(client, q, req.Full, fields, tab, count, "自定义查询", mergeCap)
+		return a.fetchAllPages(client, q, req.Full, fields, tab, count, "自定义查询", mergeCap, rootFilter)
 	}
 	for i, d := range domains {
 		if mergeCap > 0 && len(tab.Rows) >= mergeCap {
@@ -244,7 +244,8 @@ func (a *App) collectEachRootDomain(client *fofa.Client, domains []string, custo
 			if len(queries) > 1 {
 				label = fmt.Sprintf("%s — 第 %d/%d 段", rootLabel, seg+1, len(queries))
 			}
-			if err := a.fetchAllPages(client, q, req.Full, fields, tab, count, label, mergeCap); err != nil {
+			perRoot := []string{d}
+			if err := a.fetchAllPages(client, q, req.Full, fields, tab, count, label, mergeCap, perRoot); err != nil {
 				return err
 			}
 		}
@@ -279,19 +280,19 @@ func (a *App) finishCollectTab(tab *TabState, count int, cfg config.Settings) {
 	})
 }
 
-func (a *App) runORQueries(client *fofa.Client, queries []string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, label string) {
+func (a *App) runORQueries(client *fofa.Client, queries []string, req RootDomainCollectRequest, fields []string, tab *TabState, count *int, label string, rootFilter []string) {
 	for _, batch := range data.ChunkStrings(queries, data.MaxORBatch) {
 		sub := data.OrJoin(batch)
 		if sub == "" {
 			continue
 		}
 		_, q := data.BuildQuery(sub, req.ExcludeHoneypot)
-		_ = a.fetchAllPages(client, q, req.Full, fields, tab, count, label, 0)
+		_ = a.fetchAllPages(client, q, req.Full, fields, tab, count, label, 0, rootFilter)
 		time.Sleep(250 * time.Millisecond)
 	}
 }
 
-func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fields []string, tab *TabState, count *int, label string, mergeCap int) error {
+func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fields []string, tab *TabState, count *int, label string, mergeCap int, rootFilter []string) error {
 	next := ""
 	page := 0
 	a.mu.Lock()
@@ -327,7 +328,7 @@ func (a *App) fetchAllPages(client *fofa.Client, apiQuery string, full bool, fie
 			return nil
 		}
 
-		rows, err := data.ParseResponse(body, fields, count, false, nil, nil, &tab.Rows)
+		rows, err := data.ParseResponse(body, fields, count, false, nil, nil, &tab.Rows, rootFilter)
 		if err != nil {
 			return fmt.Errorf("%s: %w", label, err)
 		}

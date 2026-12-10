@@ -178,7 +178,7 @@ func (a *App) Search(req SearchRequest) (*TabState, error) {
 		Page:  1,
 	}
 	count := 0
-	rows, err := data.ParseResponse(body, req.Fields, &count, false, nil, nil, nil)
+	rows, err := data.ParseResponse(body, req.Fields, &count, false, nil, nil, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func (a *App) LoadMore(tabID string, full bool, fields []string) (*TabState, err
 	a.mu.Lock()
 	count := tab.RowCount
 	a.mu.Unlock()
-	rows, err := data.ParseResponse(body, fields, &count, false, nil, nil, &tab.Rows)
+	rows, err := data.ParseResponse(body, fields, &count, false, nil, nil, &tab.Rows, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +427,7 @@ func (a *App) Export(req ExportRequest) (string, error) {
 					continue
 				}
 			}
-			_, _ = data.ParseResponse(body, req.Fields, nil, true, &excel, urlSet, nil)
+			_, _ = data.ParseResponse(body, req.Fields, nil, true, &excel, urlSet, nil, nil)
 			var resp data.APIResponse
 			_ = json.Unmarshal([]byte(body), &resp)
 			next = resp.Next

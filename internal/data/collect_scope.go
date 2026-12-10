@@ -24,9 +24,9 @@ func NormalizeCollectScope(scope string) string {
 	}
 }
 
-// RootDomainWebClauses: domain + host，不含证书泛匹配（推荐，量比「全面」小很多）。
+// RootDomainWebClauses uses FOFA domain= only (strict root/subdomain). Do not use host=".root" (substring false positives).
 func RootDomainWebClauses(domain string) string {
-	return fmt.Sprintf(`(domain="%s" || host="%s" || host=".%s")`, domain, domain, domain)
+	return fmt.Sprintf(`domain="%s"`, domain)
 }
 
 // RootDomainPhase1Queries returns one or more GET queries per root (全面模式拆成「站点」+「证书」两段，便于控量）。

@@ -165,8 +165,8 @@
       <p class="modal-msg">将<strong>一个根域一个根域</strong>依次查询，资产合并到<strong>同一张表</strong>。默认「推荐」语法不含证书泛匹配，体量远小于旧版 5 段 OR；超过 1 万条导出会自动分卷。</p>
       <label class="field">采集范围
         <select id="collect-scope" class="input">
-          <option value="standard" selected>推荐 — domain + host（子域/主站）</option>
-          <option value="compact">精简 — 仅 domain=（最少）</option>
+          <option value="standard" selected>推荐 — 仅 domain=（FOFA 根域，不含 host 子串误匹配）</option>
+          <option value="compact">精简 — 仅 domain=（与推荐相同，体量最小）</option>
           <option value="full">全面 — 站点 + 证书（分两段 GET，体量大）</option>
         </select>
       </label>

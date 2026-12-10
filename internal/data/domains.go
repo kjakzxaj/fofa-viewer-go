@@ -59,12 +59,11 @@ func BuildRootDomainQuery(domains []string) string {
 
 // RootDomainCollectClauses is the legacy «全面» single OR (5 clauses); prefer RootDomainPhase1Queries.
 func RootDomainCollectClauses(domain string) string {
+	// Legacy «全面» OR; host= removed — use RootDomainPhase1Queries + AssetBelongsToAnyRoot instead.
 	parts := []string{
 		fmt.Sprintf(`domain="%s"`, domain),
 		fmt.Sprintf(`cert.subject="%s"`, domain),
 		fmt.Sprintf(`cert.domain="%s"`, domain),
-		fmt.Sprintf(`host="%s"`, domain),
-		fmt.Sprintf(`host=".%s"`, domain),
 	}
 	return "(" + strings.Join(parts, " || ") + ")"
 }

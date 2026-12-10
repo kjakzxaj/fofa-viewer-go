@@ -14,7 +14,8 @@ type APIResponse struct {
 	Results [][]interface{} `json:"results"`
 }
 
-func ParseResponse(body string, additionalFields []string, count *int, export bool, excel *[]ExportRow, urlSet map[string]struct{}, existing *[]Row) ([]Row, error) {
+// ParseResponse merges API rows into existing. rootFilter non-empty drops assets not under those roots (collect).
+func ParseResponse(body string, additionalFields []string, count *int, export bool, excel *[]ExportRow, urlSet map[string]struct{}, existing *[]Row, rootFilter []string) ([]Row, error) {
 	var resp APIResponse
 	if err := json.Unmarshal([]byte(body), &resp); err != nil {
 		return nil, err
@@ -40,6 +41,9 @@ func ParseResponse(body string, additionalFields []string, count *int, export bo
 		link := str(arr[7])
 
 		if port != 443 && port != 80 && (protocol == "http" || protocol == "https") && !strings.Contains(host, fmt.Sprintf(":%d", port)) {
+			continue
+		}
+		if len(rootFilter) > 0 && !AssetBelongsToAnyRoot(host, domain, rootFilter) {
 			continue
 		}
 
