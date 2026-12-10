@@ -158,6 +158,22 @@
     </div>
   </div>
 
+  <div id="modal-collect" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-collect"></div>
+    <div class="modal-box modal-box-wide">
+      <h2>根域采集 — 查询预览</h2>
+      <p class="modal-msg">阶段 1 使用下方 FOFA 语句（可编辑）。确认后还将自动执行深度采集：从结果提取 <strong>icp/org</strong>、探测 <strong>HTTPS 证书序列号</strong> 与 <strong>Favicon</strong>，合并到同一标签并去重。</p>
+      <label class="field">FOFA 查询语句
+        <textarea id="collect-query-preview" class="input textarea" rows="6"></textarea>
+      </label>
+      <p class="modal-msg" style="font-size:12px;margin-top:0">语法包含：<code>domain</code>、<code>cert.subject</code>、<code>cert.domain</code>、<code>host</code>；勾选「排除干扰」时会在 API 层追加蜜罐过滤。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-collect">取消</button>
+        <button type="button" class="btn btn-primary" id="collect-preview-start">开始采集</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-rule" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-dismiss="modal-rule"></div>
     <div class="modal-box modal-box-sm">

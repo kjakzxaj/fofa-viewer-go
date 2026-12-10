@@ -84,6 +84,7 @@ export namespace main {
 	
 	export class ExportRequest {
 	    tabId: string;
+	    outputPath: string;
 	    directory: string;
 	    maxPages: number;
 	    full: boolean;
@@ -96,6 +97,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tabId = source["tabId"];
+	        this.outputPath = source["outputPath"];
 	        this.directory = source["directory"];
 	        this.maxPages = source["maxPages"];
 	        this.full = source["full"];
@@ -114,6 +116,26 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.label = source["label"];
 	        this.value = source["value"];
+	    }
+	}
+	export class RootDomainCollectRequest {
+	    domainsText: string;
+	    customQuery: string;
+	    excludeHoneypot: boolean;
+	    full: boolean;
+	    fields: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RootDomainCollectRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.domainsText = source["domainsText"];
+	        this.customQuery = source["customQuery"];
+	        this.excludeHoneypot = source["excludeHoneypot"];
+	        this.full = source["full"];
+	        this.fields = source["fields"];
 	    }
 	}
 	export class SearchRequest {

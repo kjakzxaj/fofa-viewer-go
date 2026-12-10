@@ -41,6 +41,8 @@ export function PickOpenFile():Promise<string>;
 
 export function PickSaveFile(arg1:string):Promise<string>;
 
+export function PreviewRootDomainCollect(arg1:string):Promise<string>;
+
 export function QueryHints(arg1:string):Promise<Array<main.HintItem>>;
 
 export function ReloadConfig():Promise<void>;

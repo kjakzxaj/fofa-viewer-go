@@ -96,7 +96,7 @@ function renderHome() {
       <div class="home-cards">
         <div class="tool-card tool-card-wide collect-card">
           <h3>根域资产采集</h3>
-          <p>输入一个或多个根域名，自动翻页拉取 FOFA 全部结果（多域合并为一次查询，结果自动去重）。</p>
+          <p>输入根域名，按 domain/cert/host 等多语法采集，并自动做 icp·证书·Favicon 深度扩展（采集前可预览编辑语句）。</p>
           <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
           <div class="row" style="margin-top:10px">
             <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
@@ -142,20 +142,18 @@ function renderHome() {
       uiMessage("已有采集任务在进行中");
       return;
     }
-    const text = document.getElementById("root-domains").value;
-    collectBtn.disabled = true;
-    collectHint.textContent = "正在启动…";
+    const text = document.getElementById("root-domains").value.trim();
+    if (!text) {
+      uiMessage("请先填写根域名。");
+      return;
+    }
     try {
-      await App().StartRootDomainCollect({
-        domainsText: text,
-        excludeHoneypot: document.getElementById("chk-honey").checked,
-        full: document.getElementById("chk-full").checked,
-        fields: selectedFields(),
-      });
+      const preview = await App().PreviewRootDomainCollect(text);
+      document.getElementById("collect-query-preview").value = preview;
+      document.getElementById("modal-collect").dataset.domains = text;
+      showModal("modal-collect");
     } catch (e) {
       uiError(e);
-      collectBtn.disabled = false;
-      collectHint.textContent = "";
     }
   };
 
@@ -474,6 +472,34 @@ document.getElementById("cfg-save").onclick = async () => {
     document.getElementById("modal-config").classList.add("hidden");
   } catch (e) {
     uiError(e);
+  }
+};
+
+document.getElementById("collect-preview-start").onclick = async () => {
+  const modal = document.getElementById("modal-collect");
+  const domainsText = modal.dataset.domains || "";
+  const customQuery = document.getElementById("collect-query-preview").value.trim();
+  if (!customQuery) {
+    uiMessage("查询语句不能为空。");
+    return;
+  }
+  hideModal("modal-collect");
+  const collectBtn = document.getElementById("root-collect-go");
+  const collectHint = document.getElementById("collect-hint");
+  collectBtn.disabled = true;
+  collectHint.textContent = "正在启动…";
+  try {
+    await App().StartRootDomainCollect({
+      domainsText,
+      customQuery,
+      excludeHoneypot: document.getElementById("chk-honey").checked,
+      full: document.getElementById("chk-full").checked,
+      fields: selectedFields(),
+    });
+  } catch (e) {
+    uiError(e);
+    collectBtn.disabled = false;
+    collectHint.textContent = "";
   }
 };
 

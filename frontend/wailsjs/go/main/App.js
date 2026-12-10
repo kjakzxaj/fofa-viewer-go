@@ -14,6 +14,10 @@ export function CloseTab(arg1) {
   return window['go']['main']['App']['CloseTab'](arg1);
 }
 
+export function DefaultExportFilename(arg1) {
+  return window['go']['main']['App']['DefaultExportFilename'](arg1);
+}
+
 export function Export(arg1) {
   return window['go']['main']['App']['Export'](arg1);
 }
@@ -38,6 +42,10 @@ export function GetTab(arg1) {
   return window['go']['main']['App']['GetTab'](arg1);
 }
 
+export function IsCollecting() {
+  return window['go']['main']['App']['IsCollecting']();
+}
+
 export function ListTabs() {
   return window['go']['main']['App']['ListTabs']();
 }
@@ -58,6 +66,10 @@ export function PickDirectory() {
   return window['go']['main']['App']['PickDirectory']();
 }
 
+export function PickExportFile(arg1) {
+  return window['go']['main']['App']['PickExportFile'](arg1);
+}
+
 export function PickOpenFile() {
   return window['go']['main']['App']['PickOpenFile']();
 }
@@ -66,8 +78,16 @@ export function PickSaveFile(arg1) {
   return window['go']['main']['App']['PickSaveFile'](arg1);
 }
 
+export function PreviewRootDomainCollect(arg1) {
+  return window['go']['main']['App']['PreviewRootDomainCollect'](arg1);
+}
+
 export function QueryHints(arg1) {
   return window['go']['main']['App']['QueryHints'](arg1);
+}
+
+export function ReloadConfig() {
+  return window['go']['main']['App']['ReloadConfig']();
 }
 
 export function SaveConfig(arg1) {
@@ -84,4 +104,8 @@ export function SaveRule(arg1, arg2, arg3) {
 
 export function Search(arg1) {
   return window['go']['main']['App']['Search'](arg1);
+}
+
+export function StartRootDomainCollect(arg1) {
+  return window['go']['main']['App']['StartRootDomainCollect'](arg1);
 }

@@ -9,6 +9,8 @@ export function CalcFavicon(arg1:string):Promise<string>;
 
 export function CloseTab(arg1:string):Promise<void>;
 
+export function DefaultExportFilename(arg1:string):Promise<string>;
+
 export function Export(arg1:main.ExportRequest):Promise<string>;
 
 export function GetBaseDir():Promise<string>;
@@ -21,6 +23,8 @@ export function GetHistory():Promise<Array<string>>;
 
 export function GetTab(arg1:string):Promise<main.TabState>;
 
+export function IsCollecting():Promise<boolean>;
+
 export function ListTabs():Promise<Array<main.TabState>>;
 
 export function LoadMore(arg1:string,arg2:boolean,arg3:Array<string>):Promise<main.TabState>;
@@ -31,11 +35,17 @@ export function OpenProject(arg1:string):Promise<Array<string>>;
 
 export function PickDirectory():Promise<string>;
 
+export function PickExportFile(arg1:string):Promise<string>;
+
 export function PickOpenFile():Promise<string>;
 
 export function PickSaveFile(arg1:string):Promise<string>;
 
+export function PreviewRootDomainCollect(arg1:string):Promise<string>;
+
 export function QueryHints(arg1:string):Promise<Array<main.HintItem>>;
+
+export function ReloadConfig():Promise<void>;
 
 export function SaveConfig(arg1:config.Settings):Promise<void>;
 
@@ -44,3 +54,5 @@ export function SaveProject(arg1:string,arg2:Array<string>):Promise<void>;
 export function SaveRule(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function Search(arg1:main.SearchRequest):Promise<main.TabState>;
+
+export function StartRootDomainCollect(arg1:main.RootDomainCollectRequest):Promise<void>;

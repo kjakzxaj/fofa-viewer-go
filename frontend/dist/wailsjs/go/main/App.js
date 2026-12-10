@@ -78,6 +78,10 @@ export function PickSaveFile(arg1) {
   return window['go']['main']['App']['PickSaveFile'](arg1);
 }
 
+export function PreviewRootDomainCollect(arg1) {
+  return window['go']['main']['App']['PreviewRootDomainCollect'](arg1);
+}
+
 export function QueryHints(arg1) {
   return window['go']['main']['App']['QueryHints'](arg1);
 }

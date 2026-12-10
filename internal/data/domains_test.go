@@ -1,6 +1,9 @@
 package data
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseRootDomains(t *testing.T) {
 	in := "example.com\nhttps://www.foo.bar/path\n baz.com,qux.cn "
@@ -16,9 +19,15 @@ func TestParseRootDomains(t *testing.T) {
 	}
 }
 
-func TestBuildRootDomainQuery(t *testing.T) {
-	q := BuildRootDomainQuery([]string{"a.com", "b.com"})
-	if q != `(domain="a.com" || domain="b.com")` {
-		t.Fatalf("unexpected query: %s", q)
+func TestBuildRootDomainCollectQuery(t *testing.T) {
+	q := BuildRootDomainCollectQuery([]string{"a.com"})
+	for _, p := range []string{`domain="a.com"`, `cert.subject="a.com"`, `cert.domain="a.com"`, `host="a.com"`, `host=".a.com"`} {
+		if !strings.Contains(q, p) {
+			t.Fatalf("missing %q in %s", p, q)
+		}
+	}
+	multi := BuildRootDomainCollectQuery([]string{"a.com", "b.com"})
+	if multi == q {
+		t.Fatalf("expected combined groups: %s", multi)
 	}
 }

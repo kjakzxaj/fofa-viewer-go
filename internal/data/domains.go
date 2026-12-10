@@ -50,14 +50,39 @@ func normalizeRootDomain(raw string) string {
 	return raw
 }
 
-// BuildRootDomainQuery builds FOFA query for one or more root domains.
+// BuildRootDomainQuery is the legacy single-syntax query (domain= only).
 func BuildRootDomainQuery(domains []string) string {
+	return buildOR(domains, func(d string) string {
+		return fmt.Sprintf(`domain="%s"`, d)
+	})
+}
+
+// BuildRootDomainCollectQuery builds phase-1 FOFA query: domain, cert.subject, cert.domain, host.
+func BuildRootDomainCollectQuery(domains []string) string {
+	var groups []string
+	for _, d := range domains {
+		parts := []string{
+			fmt.Sprintf(`domain="%s"`, d),
+			fmt.Sprintf(`cert.subject="%s"`, d),
+			fmt.Sprintf(`cert.domain="%s"`, d),
+			fmt.Sprintf(`host="%s"`, d),
+			fmt.Sprintf(`host=".%s"`, d),
+		}
+		groups = append(groups, "("+strings.Join(parts, " || ")+")")
+	}
+	if len(groups) == 1 {
+		return groups[0]
+	}
+	return "(" + strings.Join(groups, " || ") + ")"
+}
+
+func buildOR(domains []string, clause func(string) string) string {
 	if len(domains) == 0 {
 		return ""
 	}
 	parts := make([]string, len(domains))
 	for i, d := range domains {
-		parts[i] = fmt.Sprintf(`domain="%s"`, d)
+		parts[i] = clause(d)
 	}
 	if len(parts) == 1 {
 		return parts[0]
@@ -77,4 +102,31 @@ func RootCollectTabTitle(domains []string) string {
 		return "[采集] " + strings.Join(domains, ", ")
 	}
 	return fmt.Sprintf("[采集] %s 等 %d 个根域", strings.Join(domains[:2], ", "), len(domains))
+}
+
+// OrJoin combines FOFA sub-queries with ||.
+func OrJoin(parts []string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return "(" + strings.Join(parts, " || ") + ")"
+}
+
+// ChunkStrings splits slice into batches.
+func ChunkStrings(in []string, size int) [][]string {
+	if size <= 0 {
+		size = 10
+	}
+	var out [][]string
+	for i := 0; i < len(in); i += size {
+		end := i + size
+		if end > len(in) {
+			end = len(in)
+		}
+		out = append(out, in[i:end])
+	}
+	return out
 }

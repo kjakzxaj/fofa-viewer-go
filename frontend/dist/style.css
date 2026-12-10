@@ -651,6 +651,19 @@ body {
   max-width: 420px;
 }
 
+.modal-box-wide {
+  max-width: 640px;
+  min-width: 480px;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 72px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .modal-msg {
   margin: 0 0 16px;
   color: var(--text-muted);

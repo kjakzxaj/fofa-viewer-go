@@ -120,6 +120,7 @@ export namespace main {
 	}
 	export class RootDomainCollectRequest {
 	    domainsText: string;
+	    customQuery: string;
 	    excludeHoneypot: boolean;
 	    full: boolean;
 	    fields: string[];
@@ -131,6 +132,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.domainsText = source["domainsText"];
+	        this.customQuery = source["customQuery"];
 	        this.excludeHoneypot = source["excludeHoneypot"];
 	        this.full = source["full"];
 	        this.fields = source["fields"];
