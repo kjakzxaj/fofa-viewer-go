@@ -36,13 +36,22 @@ func (a *App) IsCollecting() bool {
 	return a.collecting.Load()
 }
 
-// PreviewRootDomainCollect returns phase-1 FOFA syntax (before honeypot wrapper).
+// PreviewRootDomainCollect returns phase-1 FOFA syntax hint (before honeypot wrapper).
 func (a *App) PreviewRootDomainCollect(domainsText string) (string, error) {
 	domains := data.ParseRootDomains(domainsText)
 	if len(domains) == 0 {
 		return "", fmt.Errorf("请填写至少一个有效的根域名")
 	}
-	return data.BuildRootDomainCollectQuery(domains), nil
+	if len(domains) == 1 {
+		return data.RootDomainCollectClauses(domains[0]), nil
+	}
+	tpl := data.RootDomainCollectClauses(domains[0])
+	return fmt.Sprintf(
+		"# 共 %d 个根域：阶段①将分别发起 %d 次 GET 请求（每域一条，避免 qbase64 URL 过长）\n"+
+			"# FOFA 为 GET，整段 OR 合成一条时易出现 414/502。\n"+
+			"# 下方为单域模板；多域时程序会对每个根域各执行一次相同结构（可编辑单域模板）。\n\n%s",
+		len(domains), len(domains), tpl,
+	), nil
 }
 
 // StartRootDomainCollect fetches all FOFA pages for the given root domain(s) asynchronously.
@@ -68,11 +77,29 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 
 	fields := data.EnsureCollectFields(req.Fields)
 
-	baseQuery := strings.TrimSpace(req.CustomQuery)
-	if baseQuery == "" {
-		baseQuery = data.BuildRootDomainCollectQuery(domains)
+	custom := strings.TrimSpace(req.CustomQuery)
+	// Strip preview comments if user left them in
+	if strings.HasPrefix(custom, "#") {
+		lines := strings.Split(custom, "\n")
+		var kept []string
+		for _, ln := range lines {
+			if strings.HasPrefix(strings.TrimSpace(ln), "#") {
+				continue
+			}
+			kept = append(kept, ln)
+		}
+		custom = strings.TrimSpace(strings.Join(kept, "\n"))
 	}
-	_, apiQuery := data.BuildQuery(baseQuery, req.ExcludeHoneypot)
+
+	client := fofa.NewClient(cfg)
+	client.SetAdditionalFields(fields)
+	urlLen := func(q string) int { return client.GETLength(q, req.Full) }
+
+	phase1 := data.Phase1Queries(domains, custom, urlLen)
+	if len(phase1) == 0 {
+		runtime.EventsEmit(a.ctx, "collect-error", "无有效查询语句")
+		return
+	}
 
 	tabTitle := data.RootCollectTabTitle(domains)
 	if len(domains) == 0 {
@@ -82,25 +109,27 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 		tabTitle = "(*)" + tabTitle
 	}
 
-	client := fofa.NewClient(cfg)
-	client.SetAdditionalFields(fields)
-
+	_, apiQuery0 := data.BuildQuery(phase1[0], req.ExcludeHoneypot)
 	tab := &TabState{
 		ID:      fmt.Sprintf("tab-%d", time.Now().UnixNano()),
 		Title:   tabTitle,
-		Query:   apiQuery,
+		Query:   apiQuery0,
 		Loading: true,
 	}
 	count := 0
 
 	a.emitCollect(CollectProgress{
 		Phase:   "phase1",
-		Message: fmt.Sprintf("全面采集 ①：主查询（domain / cert / host）— %d 个根域", len(domains)),
+		Message: fmt.Sprintf("全面采集 ①：主查询 — %d 个根域，%d 次 GET", len(domains), len(phase1)),
 	})
 
-	if err := a.fetchAllPages(client, apiQuery, req.Full, fields, tab, &count, "① 主查询"); err != nil {
-		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
-		return
+	for i, q0 := range phase1 {
+		_, q := data.BuildQuery(q0, req.ExcludeHoneypot)
+		label := fmt.Sprintf("① 主查询 %d/%d", i+1, len(phase1))
+		if err := a.fetchAllPages(client, q, req.Full, fields, tab, &count, label); err != nil {
+			runtime.EventsEmit(a.ctx, "collect-error", err.Error())
+			return
+		}
 	}
 
 	discovered := data.DeriveDiscoveredDomainQueries(tab.Rows, domains)

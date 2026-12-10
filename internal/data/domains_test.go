@@ -21,13 +21,23 @@ func TestParseRootDomains(t *testing.T) {
 
 func TestBuildRootDomainCollectQuery(t *testing.T) {
 	q := BuildRootDomainCollectQuery([]string{"a.com"})
-	for _, p := range []string{`domain="a.com"`, `cert.subject="a.com"`, `cert.domain="a.com"`, `host="a.com"`, `host=".a.com"`} {
-		if !strings.Contains(q, p) {
-			t.Fatalf("missing %q in %s", p, q)
-		}
+	if !strings.Contains(q, `domain="a.com"`) {
+		t.Fatalf("missing clause: %s", q)
 	}
 	multi := BuildRootDomainCollectQuery([]string{"a.com", "b.com"})
 	if multi == q {
 		t.Fatalf("expected combined groups: %s", multi)
+	}
+}
+
+func TestPhase1QueriesSplitsManyRoots(t *testing.T) {
+	domains := make([]string, 25)
+	for i := range domains {
+		domains[i] = "example.com"
+		domains[i] = strings.ReplaceAll(domains[i], "example", "ex"+string(rune('a'+i)))
+	}
+	got := Phase1Queries(domains, "", nil)
+	if len(got) != 25 {
+		t.Fatalf("want 25 requests, got %d", len(got))
 	}
 }

@@ -57,18 +57,53 @@ func BuildRootDomainQuery(domains []string) string {
 	})
 }
 
+// RootDomainCollectClauses is FOFA syntax for one root domain (phase-1).
+func RootDomainCollectClauses(domain string) string {
+	parts := []string{
+		fmt.Sprintf(`domain="%s"`, domain),
+		fmt.Sprintf(`cert.subject="%s"`, domain),
+		fmt.Sprintf(`cert.domain="%s"`, domain),
+		fmt.Sprintf(`host="%s"`, domain),
+		fmt.Sprintf(`host=".%s"`, domain),
+	}
+	return "(" + strings.Join(parts, " || ") + ")"
+}
+
+// Phase1Queries returns one or more phase-1 queries. Multiple roots are split per root to keep GET URLs short.
+func Phase1Queries(domains []string, customQuery string, urlLen func(query string) int) []string {
+	customQuery = strings.TrimSpace(customQuery)
+	if len(domains) == 0 {
+		if customQuery != "" {
+			return []string{customQuery}
+		}
+		return nil
+	}
+	if len(domains) == 1 {
+		if customQuery != "" {
+			if urlLen != nil && urlLen(customQuery) > MaxPhase1GETLen {
+				return []string{RootDomainCollectClauses(domains[0])}
+			}
+			return []string{customQuery}
+		}
+		return []string{RootDomainCollectClauses(domains[0])}
+	}
+	// 多根域：FOFA 为 GET，禁止把全部 OR 塞进一条 qbase64。
+	_ = urlLen
+	out := make([]string, 0, len(domains))
+	for _, d := range domains {
+		out = append(out, RootDomainCollectClauses(d))
+	}
+	return out
+}
+
+// MaxPhase1GETLen — FOFA 使用 GET + qbase64，URL 过长易 414/502。
+const MaxPhase1GETLen = 6000
+
 // BuildRootDomainCollectQuery builds phase-1 FOFA query: domain, cert.subject, cert.domain, host.
 func BuildRootDomainCollectQuery(domains []string) string {
 	var groups []string
 	for _, d := range domains {
-		parts := []string{
-			fmt.Sprintf(`domain="%s"`, d),
-			fmt.Sprintf(`cert.subject="%s"`, d),
-			fmt.Sprintf(`cert.domain="%s"`, d),
-			fmt.Sprintf(`host="%s"`, d),
-			fmt.Sprintf(`host=".%s"`, d),
-		}
-		groups = append(groups, "("+strings.Join(parts, " || ")+")")
+		groups = append(groups, RootDomainCollectClauses(d))
 	}
 	if len(groups) == 1 {
 		return groups[0]
