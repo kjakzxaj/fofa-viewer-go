@@ -24,6 +24,46 @@ type RootDomainCollectRequest struct {
 	DeepExpand      bool     `json:"deepExpand"`
 	Scope           string   `json:"scope"`
 	CapAt10k        bool     `json:"capAt10k"`
+	UseFOFA         bool     `json:"useFofa"`
+	UseQuake        bool     `json:"useQuake"`
+}
+
+// UnifiedCollectPreview is dual-engine syntax preview for the collect modal.
+type UnifiedCollectPreview struct {
+	Domains []string `json:"domains"`
+	FOFA    string   `json:"fofa"`
+	Quake   string   `json:"quake"`
+	Scope   string   `json:"scope"`
+}
+
+// EngineStatus reports whether FOFA / Quake credentials look configured.
+func (a *App) EngineStatus() map[string]bool {
+	a.mu.Lock()
+	cfg := a.cfg
+	a.mu.Unlock()
+	fofaOK := cfg.Email != "" && cfg.Key != "" && cfg.Key != "xxxxx" && cfg.Email != "xxxx"
+	quakeOK := strings.TrimSpace(cfg.QuakeToken) != ""
+	return map[string]bool{"fofa": fofaOK, "quake": quakeOK}
+}
+
+// PreviewUnifiedCollect returns FOFA and Quake query templates for one root.
+func (a *App) PreviewUnifiedCollect(domainsText, scope string) (UnifiedCollectPreview, error) {
+	scope = data.NormalizeCollectScope(scope)
+	domains := data.ParseRootDomains(domainsText)
+	if len(domains) == 0 {
+		return UnifiedCollectPreview{}, fmt.Errorf("请填写至少一个有效的根域名")
+	}
+	p := UnifiedCollectPreview{
+		Domains: domains,
+		Scope:   scope,
+		FOFA:    data.RootDomainPreviewQuery(domains[0], scope),
+		Quake:   data.QuakePreviewQuery(domains[0], scope),
+	}
+	if len(domains) > 1 {
+		p.FOFA = fmt.Sprintf("# %d 个根域，FOFA 将逐域执行（仅单域时可编辑下方模板）\n\n%s", len(domains), p.FOFA)
+		p.Quake = fmt.Sprintf("# %d 个根域，Quake 将逐域执行 domain:\"根域\"\n\n%s", len(domains), p.Quake)
+	}
+	return p, nil
 }
 
 type CollectProgress struct {
@@ -83,6 +123,19 @@ func (a *App) StartRootDomainCollect(req RootDomainCollectRequest) error {
 		a.collecting.Store(false)
 		return fmt.Errorf("请填写至少一个有效的根域名")
 	}
+	if !req.UseFOFA && !req.UseQuake {
+		a.collecting.Store(false)
+		return fmt.Errorf("请至少选择 FOFA 或 Quake 其中一个引擎")
+	}
+	st := a.EngineStatus()
+	if req.UseFOFA && !st["fofa"] {
+		a.collecting.Store(false)
+		return fmt.Errorf("已选 FOFA 但未配置 email/key，请打开「配置」填写")
+	}
+	if req.UseQuake && !st["quake"] {
+		a.collecting.Store(false)
+		return fmt.Errorf("已选 Quake 但未配置 API Token，请打开「配置 → Quake」填写")
+	}
 	go a.runRootDomainCollect(domains, req)
 	return nil
 }
@@ -102,10 +155,15 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 	client.SetAdditionalFields(fields)
 
 	tabTitle := data.RootCollectTabTitle(domains)
+	if req.UseFOFA && req.UseQuake {
+		tabTitle = "[双引擎采集] " + strings.TrimPrefix(tabTitle, "[采集] ")
+	} else if req.UseQuake && !req.UseFOFA {
+		tabTitle = "[Quake采集] " + strings.TrimPrefix(tabTitle, "[采集] ")
+	}
 	if len(domains) == 0 {
 		tabTitle = "[采集] 自定义"
 	}
-	if req.ExcludeHoneypot {
+	if req.ExcludeHoneypot && req.UseFOFA {
 		tabTitle = "(*)" + tabTitle
 	}
 
@@ -117,24 +175,49 @@ func (a *App) runRootDomainCollect(domains []string, req RootDomainCollectReques
 	}
 	count := 0
 
-	a.emitCollect(CollectProgress{
-		Phase:   "roots",
-		Message: fmt.Sprintf("按根域采集：共 %d 个，合并为一张表", len(domains)),
-	})
-
 	mergeCap := 0
 	if req.CapAt10k {
 		mergeCap = data.FOFAExportMaxRows
 	}
 	req.Scope = data.NormalizeCollectScope(req.Scope)
 
-	if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count, mergeCap, domains); err != nil {
-		runtime.EventsEmit(a.ctx, "collect-error", err.Error())
-		return
+	engines := "双引擎"
+	if req.UseFOFA && !req.UseQuake {
+		engines = "FOFA"
+	} else if req.UseQuake && !req.UseFOFA {
+		engines = "Quake"
+	}
+	a.emitCollect(CollectProgress{
+		Phase:   "roots",
+		Message: fmt.Sprintf("%s · %d 个根域 → 合并一张表", engines, len(domains)),
+	})
+
+	if req.UseFOFA {
+		fofaMsg := "FOFA 按根域查询…"
+		if req.UseQuake {
+			fofaMsg = "阶段 1/2：FOFA 按根域查询…"
+		}
+		a.emitCollect(CollectProgress{Phase: "fofa", Message: fofaMsg})
+		if err := a.collectEachRootDomain(client, domains, custom, req, fields, tab, &count, mergeCap, domains); err != nil {
+			runtime.EventsEmit(a.ctx, "collect-error", err.Error())
+			return
+		}
+	}
+
+	if req.UseQuake {
+		quakeMsg := "Quake 按根域查询…"
+		if req.UseFOFA {
+			quakeMsg = "阶段 2/2：Quake 按根域查询…"
+		}
+		a.emitCollect(CollectProgress{Phase: "quake", Message: quakeMsg})
+		if err := a.collectQuakeDomains(cfg, domains, req.Scope, tab, &count, mergeCap); err != nil {
+			runtime.EventsEmit(a.ctx, "collect-error", err.Error())
+			return
+		}
 	}
 	tab.Query = tabTitle
 
-	if !req.DeepExpand {
+	if !req.DeepExpand || !req.UseFOFA {
 		tab.HasMore = false
 		tab.Loading = false
 		tab.Loaded = len(tab.Rows)

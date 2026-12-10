@@ -13,7 +13,7 @@
         <span class="brand-mark" aria-hidden="true">F</span>
         <div class="brand-text">
           <span class="brand-name">Fofa Viewer</span>
-          <span class="brand-sub">FOFA 资产查询客户端</span>
+          <span class="brand-sub">FOFA · Quake 双引擎资产客户端</span>
         </div>
       </div>
       <nav class="menubar" aria-label="主菜单">
@@ -73,8 +73,9 @@
     <div class="modal-box">
       <h2 id="modal-title">配置</h2>
       <div class="tabs-inner">
-        <button type="button" class="tab-btn active" data-tab="fofa">fofa 配置</button>
-        <button type="button" class="tab-btn" data-tab="proxy">代理配置</button>
+        <button type="button" class="tab-btn active" data-tab="fofa">FOFA</button>
+        <button type="button" class="tab-btn" data-tab="quake">Quake</button>
+        <button type="button" class="tab-btn" data-tab="proxy">代理</button>
       </div>
       <div id="panel-fofa" class="panel">
         <label class="field">fofa api<input id="cfg-api" class="input" /></label>
@@ -86,6 +87,11 @@
           <label class="radio"><input type="radio" name="check" value="on" /> 启用</label>
           <label class="radio"><input type="radio" name="check" value="off" checked /> 禁用</label>
         </fieldset>
+      </div>
+      <div id="panel-quake" class="panel hidden">
+        <p class="modal-msg" style="margin-top:0">360 Quake 官方 API（<a href="#" id="link-quake-help">quake.360.net</a>）。个人中心复制 Token，仅存本地。</p>
+        <label class="field">Quake API 地址<input id="cfg-quake-api" class="input" placeholder="https://quake.360.net" /></label>
+        <label class="field">API Token<input id="cfg-quake-token" class="input" type="password" autocomplete="off" /></label>
       </div>
       <div id="panel-proxy" class="panel hidden">
         <fieldset class="fieldset">
@@ -161,8 +167,18 @@
   <div id="modal-collect" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-dismiss="modal-collect"></div>
     <div class="modal-box modal-box-wide">
-      <h2>根域采集 — 查询预览</h2>
-      <p class="modal-msg">将<strong>一个根域一个根域</strong>依次查询，资产合并到<strong>同一张表</strong>。默认「推荐」语法不含证书泛匹配，体量远小于旧版 5 段 OR；超过 1 万条导出会自动分卷。</p>
+      <h2>双引擎根域采集 — 预览</h2>
+      <p class="modal-msg">共用根域列表；<strong>FOFA 与 Quake 各自生成语法、分别请求</strong>，结果归一化去重后合并为一张表（<code>来源</code> 列标注 FOFA / Quake / FOFA+Quake）。</p>
+      <div class="engine-preview-grid">
+        <div class="engine-preview-card engine-fofa">
+          <h3>FOFA <span class="engine-syntax">domain=</span></h3>
+          <textarea id="collect-preview-fofa" class="input textarea mono" rows="5" readonly></textarea>
+        </div>
+        <div class="engine-preview-card engine-quake">
+          <h3>Quake <span class="engine-syntax">domain:</span></h3>
+          <textarea id="collect-preview-quake" class="input textarea mono" rows="5" readonly></textarea>
+        </div>
+      </div>
       <label class="field">采集范围
         <select id="collect-scope" class="input">
           <option value="standard" selected>推荐 — 仅 domain=（FOFA 根域，不含 host 子串误匹配）</option>
@@ -171,11 +187,11 @@
         </select>
       </label>
       <label class="chip" style="display:inline-flex;margin:8px 12px 8px 0"><input type="checkbox" id="collect-cap-10k" /> 合并表不超过 1 万条（多根域时便于单次导出）</label>
-      <label class="chip" style="display:inline-flex;margin-bottom:12px"><input type="checkbox" id="collect-deep-expand" /> 深度扩展（icp/C 段/证书/Favicon 等，更慢、耗 API）</label>
-      <label class="field">FOFA 查询语句
-        <textarea id="collect-query-preview" class="input textarea" rows="6"></textarea>
+      <label class="chip" style="display:inline-flex;margin-bottom:12px"><input type="checkbox" id="collect-deep-expand" /> FOFA 深度扩展（仅 FOFA；icp/C 段等）</label>
+      <label class="field hidden" id="fofa-custom-wrap">FOFA 自定义语句（仅单根域时可改）
+        <textarea id="collect-query-preview" class="input textarea" rows="4"></textarea>
       </label>
-      <p class="modal-msg" style="font-size:12px;margin-top:0">FOFA 为 <strong>GET</strong>，语句在 <code>qbase64=</code> 中。多根域时会<strong>按每个根域单独请求</strong>，避免 URL 过长（414/502）。勾选「排除干扰」会在 API 层追加蜜罐条件。</p>
+      <p class="modal-msg" style="font-size:12px;margin-top:0">执行顺序：先 FOFA 后 Quake（若均勾选）。多根域逐域请求；合并超 1 万条可勾选上限或分卷导出。</p>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" data-dismiss="modal-collect">取消</button>
         <button type="button" class="btn btn-primary" id="collect-preview-start">开始采集</button>

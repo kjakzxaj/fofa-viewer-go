@@ -17,4 +17,5 @@ type Row struct {
 	CertCN          string `json:"certCN"`
 	CertOrg         string `json:"certOrg"`
 	LastUpdateTime  string `json:"lastUpdateTime"`
+	Sources         string `json:"sources"` // FOFA / Quake / FOFA+Quake
 }

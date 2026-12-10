@@ -21,6 +21,8 @@ type Settings struct {
 	ProxyPort    string `json:"proxyPort"`
 	ProxyUser    string `json:"proxyUser"`
 	ProxyPassword string `json:"proxyPassword"`
+	QuakeToken    string `json:"quakeToken"`
+	QuakeAPI      string `json:"quakeApi"`
 }
 
 func Default() Settings {
@@ -84,6 +86,12 @@ func Load(baseDir string) (Settings, error) {
 	s.ProxyPort = kv["proxy_port"]
 	s.ProxyUser = kv["proxy_user"]
 	s.ProxyPassword = kv["proxy_password"]
+	s.QuakeToken = kv["quake_token"]
+	if v := firstNonEmpty(kv["quake_api"], kv["quakeApi"]); v != "" {
+		s.QuakeAPI = strings.TrimRight(v, "/")
+	} else {
+		s.QuakeAPI = "https://quake.360.net"
+	}
 	return s, sc.Err()
 }
 
@@ -118,6 +126,11 @@ func Save(baseDir string, s Settings) error {
 	writeKV(&b, "proxy_port", s.ProxyPort)
 	writeKV(&b, "proxy_user", s.ProxyUser)
 	writeKV(&b, "proxy_password", s.ProxyPassword)
+	writeKV(&b, "quake_token", s.QuakeToken)
+	if s.QuakeAPI == "" {
+		s.QuakeAPI = "https://quake.360.net"
+	}
+	writeKV(&b, "quake_api", s.QuakeAPI)
 	return os.WriteFile(path, []byte(b.String()), 0o600)
 }
 

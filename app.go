@@ -444,7 +444,8 @@ func rowsToExport(list []data.Row) []data.ExportRow {
 	for _, r := range list {
 		out = append(out, data.ExportRow{
 			Host: r.Host, Title: r.Title, IP: r.IP, Domain: r.Domain, Port: r.Port,
-			Protocol: r.Protocol, Server: r.Server, Fid: r.Fid, OS: r.OS, ICP: r.ICP,
+			Protocol: r.Protocol, Server: r.Server, Sources: r.Sources,
+			Fid: r.Fid, OS: r.OS, ICP: r.ICP,
 			Product: r.Product, CertCN: r.CertCN, CertOrg: r.CertOrg, LastUpdateTime: r.LastUpdateTime,
 		})
 	}

@@ -94,12 +94,19 @@ function renderHome() {
   main.innerHTML = `
     <div class="home-page">
       <div class="home-cards">
-        <div class="tool-card tool-card-wide collect-card">
-          <h3>根域资产采集</h3>
-          <p>按根域逐个查询，合并成一张表；使用 FOFA <code>domain=</code> 精准根域语法，并过滤 host 子串误匹配。</p>
-          <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域，也可用逗号分隔&#10;example.com&#10;https://www.target.org"></textarea>
-          <div class="row" style="margin-top:10px">
-            <button type="button" id="root-collect-go" class="btn btn-primary">采集全部资产</button>
+        <div class="tool-card tool-card-wide collect-card collect-card-unified">
+          <h3>双引擎根域采集</h3>
+          <p class="lead">输入根域 → FOFA 与 Quake <strong>分别查询、各自语法</strong> → 归一化去重 → 一张表导出（见「来源」列）。</p>
+          <div class="collect-flow" aria-hidden="true">
+            <span class="active">① 根域</span><span>② FOFA</span><span>③ Quake</span><span>④ 合并</span>
+          </div>
+          <div class="engine-toggles" id="engine-toggles">
+            <label class="engine-toggle fofa on" id="lbl-engine-fofa"><input type="checkbox" id="chk-engine-fofa" checked /><span class="engine-dot" id="dot-fofa"></span> FOFA</label>
+            <label class="engine-toggle quake on" id="lbl-engine-quake"><input type="checkbox" id="chk-engine-quake" checked /><span class="engine-dot" id="dot-quake"></span> Quake</label>
+          </div>
+          <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域&#10;ztgame.com&#10;mobileztgame.com"></textarea>
+          <div class="row" style="margin-top:10px;align-items:center;flex-wrap:wrap;gap:10px">
+            <button type="button" id="root-collect-go" class="btn btn-primary">开始采集</button>
             <span id="collect-hint" class="collect-hint"></span>
           </div>
         </div>
@@ -135,6 +142,31 @@ function renderHome() {
         </table>
       </div>
     </div>`;
+  const syncEngineToggleUI = () => {
+    const f = document.getElementById("chk-engine-fofa")?.checked;
+    const q = document.getElementById("chk-engine-quake")?.checked;
+    document.getElementById("lbl-engine-fofa")?.classList.toggle("on", !!f);
+    document.getElementById("lbl-engine-quake")?.classList.toggle("on", !!q);
+  };
+  const refreshEngineStatus = async () => {
+    try {
+      const st = await App().EngineStatus();
+      const df = document.getElementById("dot-fofa");
+      const dq = document.getElementById("dot-quake");
+      if (df) df.className = "engine-dot " + (st.fofa ? "ok" : "off");
+      if (dq) dq.className = "engine-dot " + (st.quake ? "ok" : "off");
+      const cf = document.getElementById("chk-engine-fofa");
+      const cq = document.getElementById("chk-engine-quake");
+      if (cf && !st.fofa) cf.checked = false;
+      if (cq && !st.quake) cq.checked = false;
+      if (cf && st.fofa && cq && !cf.checked && !cq.checked) cf.checked = true;
+      syncEngineToggleUI();
+    } catch (_) { /* ignore */ }
+  };
+  refreshEngineStatus();
+  document.getElementById("chk-engine-fofa")?.addEventListener("change", syncEngineToggleUI);
+  document.getElementById("chk-engine-quake")?.addEventListener("change", syncEngineToggleUI);
+
   const collectBtn = document.getElementById("root-collect-go");
   const collectHint = document.getElementById("collect-hint");
   collectBtn.onclick = async () => {
@@ -147,10 +179,18 @@ function renderHome() {
       uiMessage("请先填写根域名。");
       return;
     }
+    if (!document.getElementById("chk-engine-fofa")?.checked && !document.getElementById("chk-engine-quake")?.checked) {
+      uiMessage("请至少勾选 FOFA 或 Quake。");
+      return;
+    }
     try {
       const scope = document.getElementById("collect-scope")?.value || "standard";
-      const preview = await App().PreviewRootDomainCollect(text, scope);
-      document.getElementById("collect-query-preview").value = preview;
+      const prev = await App().PreviewUnifiedCollect(text, scope);
+      document.getElementById("collect-preview-fofa").value = prev.fofa || "";
+      document.getElementById("collect-preview-quake").value = prev.quake || "";
+      document.getElementById("collect-query-preview").value = prev.fofa || "";
+      const customWrap = document.getElementById("fofa-custom-wrap");
+      if (customWrap) customWrap.classList.toggle("hidden", !(prev.domains && prev.domains.length === 1 && document.getElementById("chk-engine-fofa")?.checked));
       document.getElementById("modal-collect").dataset.domains = text;
       showModal("modal-collect");
     } catch (e) {
@@ -179,8 +219,11 @@ function renderHome() {
   });
 }
 
-function visibleColumns() {
-  const base = ["num", "host", "title", "ip", "port", "domain", "protocol", "server"];
+function visibleColumns(tab) {
+  let base = ["num", "host", "title", "ip", "port", "domain", "protocol", "server"];
+  if (tab && (tab.rows || []).some((r) => r.sources)) {
+    base = ["num", "sources", "host", "title", "ip", "port", "domain", "protocol", "server"];
+  }
   const extra = [];
   if (document.getElementById("chk-os").checked) extra.push("os");
   if (document.getElementById("chk-icp").checked) extra.push("icp");
@@ -193,11 +236,11 @@ function visibleColumns() {
 }
 
 function renderTable(tab) {
-  const { base, extra } = visibleColumns();
+  const { base, extra } = visibleColumns(tab);
   const cols = [...base, ...extra];
   const labels = {
     num: "序号", host: "HOST", title: "标题", ip: "IP", port: "端口", domain: "域名",
-    protocol: "协议", server: "Server指纹", os: "os", icp: "icp", certCN: "证书绑定的域名",
+    protocol: "协议", server: "Server指纹", sources: "来源", os: "os", icp: "icp", certCN: "证书绑定的域名",
     certOrg: "证书所属组织", product: "产品指纹", fid: "Fid", lastUpdateTime: "最近更新时间",
   };
   let html = `<div class="table-wrap"><table class="data-table"><thead><tr>`;
@@ -441,6 +484,8 @@ document.getElementById("menu-config").onclick = async () => {
   document.getElementById("cfg-proxy-port").value = cfg.proxyPort || "";
   document.getElementById("cfg-proxy-user").value = cfg.proxyUser || "";
   document.getElementById("cfg-proxy-pass").value = cfg.proxyPassword || "";
+  document.getElementById("cfg-quake-api").value = cfg.quakeApi || cfg.QuakeAPI || "https://quake.360.net";
+  document.getElementById("cfg-quake-token").value = cfg.quakeToken || cfg.QuakeToken || "";
   document.getElementById("modal-config").classList.remove("hidden");
 };
 
@@ -449,6 +494,7 @@ document.querySelectorAll(".tab-btn").forEach((b) => {
     document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
     b.classList.add("active");
     document.getElementById("panel-fofa").classList.toggle("hidden", b.dataset.tab !== "fofa");
+    document.getElementById("panel-quake").classList.toggle("hidden", b.dataset.tab !== "quake");
     document.getElementById("panel-proxy").classList.toggle("hidden", b.dataset.tab !== "proxy");
   };
 });
@@ -467,6 +513,8 @@ document.getElementById("cfg-save").onclick = async () => {
     proxyPort: document.getElementById("cfg-proxy-port").value,
     proxyUser: document.getElementById("cfg-proxy-user").value,
     proxyPassword: document.getElementById("cfg-proxy-pass").value,
+    quakeApi: document.getElementById("cfg-quake-api").value,
+    quakeToken: document.getElementById("cfg-quake-token").value,
   };
   try {
     await App().SaveConfig(s);
@@ -482,16 +530,20 @@ document.getElementById("collect-scope")?.addEventListener("change", async () =>
   if (!text || modal.classList.contains("hidden")) return;
   try {
     const scope = document.getElementById("collect-scope").value;
-    document.getElementById("collect-query-preview").value = await App().PreviewRootDomainCollect(text, scope);
+    const prev = await App().PreviewUnifiedCollect(text, scope);
+    document.getElementById("collect-preview-fofa").value = prev.fofa || "";
+    document.getElementById("collect-preview-quake").value = prev.quake || "";
+    document.getElementById("collect-query-preview").value = prev.fofa || "";
   } catch (_) { /* ignore */ }
 });
 
 document.getElementById("collect-preview-start").onclick = async () => {
   const modal = document.getElementById("modal-collect");
   const domainsText = modal.dataset.domains || "";
-  const customQuery = document.getElementById("collect-query-preview").value.trim();
-  if (!customQuery) {
-    uiMessage("查询语句不能为空。");
+  const useFofa = document.getElementById("chk-engine-fofa")?.checked;
+  const customQuery = useFofa ? document.getElementById("collect-query-preview").value.trim() : "";
+  if (useFofa && !customQuery) {
+    uiMessage("FOFA 查询语句不能为空。");
     return;
   }
   hideModal("modal-collect");
@@ -509,6 +561,8 @@ document.getElementById("collect-preview-start").onclick = async () => {
       deepExpand: document.getElementById("collect-deep-expand").checked,
       scope: document.getElementById("collect-scope").value,
       capAt10k: document.getElementById("collect-cap-10k").checked,
+      useFofa: !!document.getElementById("chk-engine-fofa")?.checked,
+      useQuake: !!document.getElementById("chk-engine-quake")?.checked,
     });
   } catch (e) {
     uiError(e);
@@ -520,6 +574,10 @@ document.getElementById("collect-preview-start").onclick = async () => {
 document.getElementById("menu-help").onclick = () => {
   App().OpenBrowser("https://fofa.info/api");
 };
+document.getElementById("link-quake-help")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  App().OpenBrowser("https://quake.360.net");
+});
 
 document.getElementById("menu-project").onclick = () => showModal("modal-project");
 

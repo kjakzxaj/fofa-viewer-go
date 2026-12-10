@@ -57,6 +57,16 @@ func WritePath(outPath, tabTitle string, rows []data.ExportRow, urls []string, e
 	f.DeleteSheet("Sheet1")
 
 	headers := []string{"HOST", "标题", "域名", "IP", "端口", "协议", "server指纹"}
+	hasSource := false
+	for _, row := range rows {
+		if strings.TrimSpace(row.Sources) != "" {
+			hasSource = true
+			break
+		}
+	}
+	if hasSource {
+		headers = append([]string{"来源"}, headers...)
+	}
 	fieldMap := map[string]string{
 		"lastupdatetime": "最近更新时间", "os": "操作系统", "icp": "ICP",
 		"product": "产品指纹", "fid": "fid",
@@ -77,6 +87,9 @@ func WritePath(outPath, tabTitle string, rows []data.ExportRow, urls []string, e
 	for ri, row := range rows {
 		r := ri + 3
 		vals := []interface{}{row.Host, row.Title, row.Domain, row.IP, row.Port, row.Protocol, row.Server}
+		if hasSource {
+			vals = append([]interface{}{row.Sources}, vals...)
+		}
 		for _, ef := range extraFields {
 			switch ef {
 			case "lastupdatetime":

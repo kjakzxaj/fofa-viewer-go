@@ -404,6 +404,93 @@ body {
   align-self: center;
 }
 
+.collect-card-unified {
+  background: linear-gradient(145deg, var(--surface-2) 0%, color-mix(in srgb, var(--accent) 6%, var(--surface-2)) 100%);
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
+}
+
+.collect-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.collect-flow span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.collect-flow .active {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.engine-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.engine-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+}
+.engine-toggle input { accent-color: var(--accent); }
+.engine-toggle.fofa.on { border-color: #3b82f6; background: color-mix(in srgb, #3b82f6 10%, var(--surface)); }
+.engine-toggle.quake.on { border-color: #10b981; background: color-mix(in srgb, #10b981 10%, var(--surface)); }
+.engine-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.engine-dot.ok { background: #22c55e; }
+.engine-dot.off { background: #94a3b8; }
+
+.engine-preview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+@media (max-width: 720px) {
+  .engine-preview-grid { grid-template-columns: 1fr; }
+}
+.engine-preview-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.engine-preview-card h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.engine-fofa h3 { color: #2563eb; }
+.engine-quake h3 { color: #059669; }
+.engine-syntax {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: normal;
+  opacity: 0.85;
+}
+.textarea.mono { font-family: var(--mono); font-size: 11px; }
+
 .tool-card {
   background: var(--surface-2);
   border: 1px solid var(--border);

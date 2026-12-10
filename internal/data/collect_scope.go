@@ -45,6 +45,29 @@ func RootDomainPhase1Queries(domain, scope string) []string {
 	}
 }
 
+// QuakePhase1Queries builds Quake DSL per root (domain:"" not hostname substring).
+func QuakePhase1Queries(domain, scope string) []string {
+	domain = strings.ReplaceAll(domain, `"`, `\"`)
+	scope = NormalizeCollectScope(scope)
+	switch scope {
+	case CollectScopeFull:
+		return []string{
+			fmt.Sprintf(`domain:"%s"`, domain),
+			fmt.Sprintf(`cert:"%s"`, domain),
+		}
+	default:
+		return []string{fmt.Sprintf(`domain:"%s"`, domain)}
+	}
+}
+
+func QuakePreviewQuery(domain, scope string) string {
+	qs := QuakePhase1Queries(domain, scope)
+	if len(qs) == 1 {
+		return qs[0]
+	}
+	return fmt.Sprintf("# 第 1 段\ndomain:\"%s\"\n\n# 第 2 段\ncert:\"%s\"", domain, domain)
+}
+
 // RootDomainPreviewQuery shows the primary syntax for preview / single-domain custom edit.
 func RootDomainPreviewQuery(domain, scope string) string {
 	qs := RootDomainPhase1Queries(domain, scope)

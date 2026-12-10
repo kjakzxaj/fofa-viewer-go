@@ -5,9 +5,39 @@ import (
 	"strings"
 )
 
+func mergeSourceLabels(a, b string) string {
+	m := map[string]struct{}{}
+	for _, part := range strings.Split(a+"+"+b, "+") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			m[part] = struct{}{}
+		}
+	}
+	if len(m) == 0 {
+		return ""
+	}
+	if _, f := m["FOFA"]; f {
+		if _, q := m["Quake"]; q {
+			return "FOFA+Quake"
+		}
+		return "FOFA"
+	}
+	if _, q := m["Quake"]; q {
+		return "Quake"
+	}
+	for k := range m {
+		return k
+	}
+	return ""
+}
+
 func dedupTable(list []Row, b Row, count *int) []Row {
+	if strings.TrimSpace(b.Sources) == "" {
+		b.Sources = "FOFA"
+	}
 	for i, b2 := range list {
 		if sameAsset(b2, b) {
+			list[i].Sources = mergeSourceLabels(b2.Sources, b.Sources)
 			if b.Port == 443 || b.Port == 80 {
 				if strings.Contains(b2.Host, fmt.Sprintf(":%d", b.Port)) {
 					b.Num = b2.Num
@@ -19,13 +49,12 @@ func dedupTable(list []Row, b Row, count *int) []Row {
 				}
 			}
 			if b2.Host == b.Host {
-				if b2.Title != "" {
-					return list
+				if b.Title != "" && list[i].Title == "" {
+					list[i].Title = b.Title
 				}
-				b.Num = b2.Num
-				list = append(list[:i], list[i+1:]...)
-				break
+				return list
 			}
+			return list
 		}
 	}
 	if b.Num == 0 && count != nil {
@@ -50,8 +79,8 @@ func sameAsset(a, b Row) bool {
 }
 
 type ExportRow struct {
-	Host, Title, IP, Domain, Protocol, Server string
-	Port                                      int
+	Host, Title, IP, Domain, Protocol, Server, Sources string
+	Port                                                 int
 	Fid, OS, ICP, Product, CertCN, CertOrg, LastUpdateTime string
 }
 
