@@ -3,14 +3,40 @@ package export
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 	"github.com/wgpsec/fofa-viewer-go/internal/data"
 )
 
-func Write(tabTitle, dir string, rows []data.ExportRow, urls []string, extraFields []string, errPages string) (string, error) {
+var invalidFilename = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
+
+// SanitizeFilename makes a safe .xlsx filename from user or tab title input.
+func SanitizeFilename(name string) string {
+	name = strings.TrimSpace(name)
+	name = strings.ReplaceAll(name, "(*)", "")
+	name = invalidFilename.ReplaceAllString(name, "_")
+	name = strings.Trim(name, ". ")
+	if name == "" {
+		name = "fofa导出结果"
+	}
+	if utf8.RuneCountInString(name) > 80 {
+		name = string([]rune(name)[:80])
+	}
+	if !strings.HasSuffix(strings.ToLower(name), ".xlsx") {
+		name += ".xlsx"
+	}
+	return name
+}
+
+// DefaultFilename suggests a name from the query tab title.
+func DefaultFilename(tabTitle string) string {
+	return SanitizeFilename(tabTitle)
+}
+
+func WritePath(outPath, tabTitle string, rows []data.ExportRow, urls []string, extraFields []string, errPages string) (string, error) {
 	f := excelize.NewFile()
 	defer f.Close()
 	sheet := "查询结果"
@@ -67,8 +93,10 @@ func Write(tabTitle, dir string, rows []data.ExportRow, urls []string, extraFiel
 		_ = f.SetCellValue(urlSheet, fmt.Sprintf("A%d", i+1), u)
 	}
 
-	name := fmt.Sprintf("fofa导出结果_%d.xlsx", time.Now().UnixMilli())
-	out := filepath.Join(dir, name)
+	out := filepath.Clean(outPath)
+	if !strings.HasSuffix(strings.ToLower(out), ".xlsx") {
+		out += ".xlsx"
+	}
 	if err := f.SaveAs(out); err != nil {
 		return "", err
 	}

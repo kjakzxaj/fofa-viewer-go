@@ -56,11 +56,12 @@ type SearchRequest struct {
 }
 
 type ExportRequest struct {
-	TabID     string `json:"tabId"`
-	Directory string `json:"directory"`
-	MaxPages  int    `json:"maxPages"`
-	Full      bool   `json:"full"`
-	Fields    []string `json:"fields"`
+	TabID      string   `json:"tabId"`
+	OutputPath string   `json:"outputPath"`
+	Directory  string   `json:"directory"` // deprecated: use OutputPath
+	MaxPages   int      `json:"maxPages"`
+	Full       bool     `json:"full"`
+	Fields     []string `json:"fields"`
 }
 
 type HintItem struct {
@@ -315,6 +316,27 @@ func (a *App) PickDirectory() (string, error) {
 	})
 }
 
+func (a *App) DefaultExportFilename(tabID string) string {
+	a.mu.Lock()
+	tab, ok := a.tabs[tabID]
+	a.mu.Unlock()
+	if !ok {
+		return export.DefaultFilename("fofa导出结果")
+	}
+	return export.DefaultFilename(tab.Title)
+}
+
+func (a *App) PickExportFile(defaultName string) (string, error) {
+	name := export.SanitizeFilename(defaultName)
+	return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "导出 Excel",
+		DefaultFilename: name,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Excel 工作簿 (*.xlsx)", Pattern: "*.xlsx"},
+		},
+	})
+}
+
 func (a *App) PickOpenFile() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title: "选择要打开的文件...",
@@ -366,14 +388,19 @@ func (a *App) Export(req ExportRequest) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("标签不存在")
 	}
-	dir := req.Directory
-	if dir == "" {
+	outPath := strings.TrimSpace(req.OutputPath)
+	if outPath == "" && req.Directory != "" {
+		outPath = filepath.Join(req.Directory, export.DefaultFilename(tab.Title))
+	}
+	if outPath == "" {
 		var err error
-		dir, err = a.PickDirectory()
-		if err != nil || dir == "" {
+		outPath, err = a.PickExportFile(tab.Title)
+		if err != nil || outPath == "" {
 			return "", err
 		}
 	}
+	outPath = filepath.Clean(outPath)
+	outPath = filepath.Join(filepath.Dir(outPath), export.SanitizeFilename(filepath.Base(outPath)))
 
 	var excel []data.ExportRow
 	urlSet := map[string]struct{}{}
@@ -416,7 +443,7 @@ func (a *App) Export(req ExportRequest) (string, error) {
 			data.AppendExport(&excel, er)
 		}
 	}
-	return export.Write(tab.Title, dir, excel, export.CollectURLs(urlSet), req.Fields, "")
+	return export.WritePath(outPath, tab.Title, excel, export.CollectURLs(urlSet), req.Fields, "")
 }
 
 func (a *App) emitQuota() {

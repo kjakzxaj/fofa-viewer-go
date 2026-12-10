@@ -9,6 +9,8 @@ export function CalcFavicon(arg1:string):Promise<string>;
 
 export function CloseTab(arg1:string):Promise<void>;
 
+export function DefaultExportFilename(arg1:string):Promise<string>;
+
 export function Export(arg1:main.ExportRequest):Promise<string>;
 
 export function GetBaseDir():Promise<string>;
@@ -32,6 +34,8 @@ export function OpenBrowser(arg1:string):Promise<void>;
 export function OpenProject(arg1:string):Promise<Array<string>>;
 
 export function PickDirectory():Promise<string>;
+
+export function PickExportFile(arg1:string):Promise<string>;
 
 export function PickOpenFile():Promise<string>;
 

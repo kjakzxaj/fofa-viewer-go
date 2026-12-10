@@ -354,13 +354,14 @@ document.getElementById("btn-export").onclick = async () => {
   const pages = prompt("请输入要导出的页数（留空导出全部免费页）：", "");
   let maxPages = 0;
   if (pages) maxPages = parseInt(pages, 10) || 0;
-  const dir = await App().PickDirectory();
-  if (!dir) return;
+  const defaultName = await App().DefaultExportFilename(id);
+  const outPath = await App().PickExportFile(defaultName);
+  if (!outPath) return;
   setStatus("正在导出…", "busy");
   try {
     const path = await App().Export({
       tabId: id,
-      directory: dir,
+      outputPath: outPath,
       maxPages,
       full: document.getElementById("chk-full").checked,
       fields: selectedFields(),

@@ -14,6 +14,10 @@ export function CloseTab(arg1) {
   return window['go']['main']['App']['CloseTab'](arg1);
 }
 
+export function DefaultExportFilename(arg1) {
+  return window['go']['main']['App']['DefaultExportFilename'](arg1);
+}
+
 export function Export(arg1) {
   return window['go']['main']['App']['Export'](arg1);
 }
@@ -60,6 +64,10 @@ export function OpenProject(arg1) {
 
 export function PickDirectory() {
   return window['go']['main']['App']['PickDirectory']();
+}
+
+export function PickExportFile(arg1) {
+  return window['go']['main']['App']['PickExportFile'](arg1);
 }
 
 export function PickOpenFile() {
