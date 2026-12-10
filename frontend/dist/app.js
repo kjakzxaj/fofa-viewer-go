@@ -28,8 +28,36 @@ function setStatus(msg, kind) {
   document.getElementById("status").textContent = text;
   const bar = document.querySelector(".statusbar");
   bar.classList.remove("busy", "error");
-  if (kind === "busy" || /查询|加载|导出/.test(text)) bar.classList.add("busy");
+  if (kind === "busy" || /查询|加载|导出|采集/.test(text)) bar.classList.add("busy");
   else if (kind === "error") bar.classList.add("error");
+}
+
+function showModal(id) {
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function hideModal(id) {
+  document.getElementById(id).classList.add("hidden");
+}
+
+function uiMessage(text, title = "提示") {
+  return new Promise((resolve) => {
+    const modal = document.getElementById("modal-message");
+    document.getElementById("modal-message-title").textContent = title;
+    document.getElementById("modal-message-text").textContent = text;
+    const done = () => {
+      hideModal("modal-message");
+      resolve();
+    };
+    const btn = modal.querySelector(".modal-actions .btn");
+    btn.onclick = done;
+    modal.querySelector(".modal-backdrop").onclick = done;
+    showModal("modal-message");
+  });
+}
+
+function uiError(err) {
+  return uiMessage(typeof err === "string" ? err : String(err), "错误");
 }
 
 function renderTabHeaders() {
@@ -111,7 +139,7 @@ function renderHome() {
   const collectHint = document.getElementById("collect-hint");
   collectBtn.onclick = async () => {
     if (await App().IsCollecting()) {
-      alert("已有采集任务在进行中");
+      uiMessage("已有采集任务在进行中");
       return;
     }
     const text = document.getElementById("root-domains").value;
@@ -125,7 +153,7 @@ function renderHome() {
         fields: selectedFields(),
       });
     } catch (e) {
-      alert(e);
+      uiError(e);
       collectBtn.disabled = false;
       collectHint.textContent = "";
     }
@@ -140,7 +168,7 @@ function renderHome() {
       const q = await App().CalcFavicon(document.getElementById("fav-in").value);
       if (q) runSearch(q);
     } catch (e) {
-      alert(e);
+      uiError(e);
     }
   };
   main.querySelectorAll("[data-q]").forEach((a) => {
@@ -244,7 +272,7 @@ async function runSearch(query) {
     renderTabHeaders();
     renderTabContent();
   } catch (e) {
-    alert(e);
+    uiError(e);
     setStatus("就绪");
   }
 }
@@ -259,7 +287,7 @@ async function loadMore(tabId) {
     state.tabs[tabId] = { ...tab, rows: tab.rows || [] };
     renderTable(state.tabs[tabId]);
   } catch (e) {
-    alert(e);
+    uiError(e);
     t.loading = false;
   }
 }
@@ -286,7 +314,7 @@ function showContextMenu(x, y, row) {
     ["查询相关域名资产", () => row.domain && runSearch(`domain="${row.domain}"`)],
     ["从fofa搜索favicon相关的资产", () => faviconFromRow(row)],
     ["从fofa搜索证书相关的资产", () => row.protocol === "https" && row.certCN && runSearch(`cert="${row.certCN}"`)],
-    ["从fofa搜索对应Fid的资产", () => (row.fid ? runSearch(`fid="${row.fid}"`) : alert("fid不能为空"))],
+    ["从fofa搜索对应Fid的资产", () => (row.fid ? runSearch(`fid="${row.fid}"`) : uiMessage("fid 不能为空"))],
   ];
   menu.innerHTML = "";
   items.forEach(([label, fn]) => {
@@ -310,7 +338,7 @@ async function faviconFromRow(row) {
     const q = await App().CalcFavicon(url);
     if (q) runSearch(q);
   } catch {
-    alert("该网站未提供favicon");
+    uiMessage("该网站未提供 favicon");
   }
 }
 
@@ -348,12 +376,8 @@ document.getElementById("query-input").oninput = () => {
   }, 400);
 };
 
-document.getElementById("btn-export").onclick = async () => {
+async function runExport(maxPages) {
   const id = state.activeTab;
-  if (id === "home") return;
-  const pages = prompt("请输入要导出的页数（留空导出全部免费页）：", "");
-  let maxPages = 0;
-  if (pages) maxPages = parseInt(pages, 10) || 0;
   const defaultName = await App().DefaultExportFilename(id);
   const outPath = await App().PickExportFile(defaultName);
   if (!outPath) return;
@@ -366,12 +390,31 @@ document.getElementById("btn-export").onclick = async () => {
       full: document.getElementById("chk-full").checked,
       fields: selectedFields(),
     });
-    alert("导出成功！文件保存在 " + path);
+    await uiMessage("文件已保存至：\n" + path, "导出成功");
   } catch (e) {
-    alert("导出失败：" + e);
+    await uiError("导出失败：" + e);
   }
   setStatus("就绪");
+}
+
+document.getElementById("btn-export").onclick = () => {
+  const id = state.activeTab;
+  if (id === "home") return;
+  document.getElementById("export-pages").value = "";
+  showModal("modal-export");
 };
+
+document.getElementById("export-confirm").onclick = async () => {
+  hideModal("modal-export");
+  const raw = document.getElementById("export-pages").value.trim();
+  let maxPages = 0;
+  if (raw) maxPages = parseInt(raw, 10) || 0;
+  await runExport(maxPages);
+};
+
+document.querySelectorAll("[data-dismiss]").forEach((el) => {
+  el.addEventListener("click", () => hideModal(el.getAttribute("data-dismiss")));
+});
 
 document.getElementById("cfg-backdrop")?.addEventListener("click", () =>
   document.getElementById("modal-config").classList.add("hidden")
@@ -430,7 +473,7 @@ document.getElementById("cfg-save").onclick = async () => {
     await App().SaveConfig(s);
     document.getElementById("modal-config").classList.add("hidden");
   } catch (e) {
-    alert(e);
+    uiError(e);
   }
 };
 
@@ -438,33 +481,54 @@ document.getElementById("menu-help").onclick = () => {
   App().OpenBrowser("https://fofa.info/api");
 };
 
-document.getElementById("menu-project").onclick = async () => {
-  const action = prompt("输入 open 打开项目 或 save 保存项目", "open");
-  if (action === "open") {
-    const path = await App().PickOpenFile();
-    if (!path) return;
-    const lines = await App().OpenProject(path);
-    for (const q of lines) await runSearch(q);
-  } else if (action === "save") {
-    const queries = Object.values(state.tabs).filter((t) => !t.isHome).map((t) => t.title.replace(/^\(\*\)/, ""));
-    if (!queries.length) return alert("请先查询数据后再选择保存项目！");
-    const path = await App().PickSaveFile("project.txt");
-    if (path) await App().SaveProject(path, queries);
-    alert("保存成功！");
+document.getElementById("menu-project").onclick = () => showModal("modal-project");
+
+document.getElementById("proj-do-open").onclick = async () => {
+  hideModal("modal-project");
+  const path = await App().PickOpenFile();
+  if (!path) return;
+  const lines = await App().OpenProject(path);
+  for (const q of lines) await runSearch(q);
+};
+
+document.getElementById("proj-do-save").onclick = async () => {
+  hideModal("modal-project");
+  const queries = Object.values(state.tabs).filter((t) => !t.isHome).map((t) => t.title.replace(/^\(\*\)/, ""));
+  if (!queries.length) {
+    await uiMessage("请先查询数据后再保存项目。");
+    return;
+  }
+  const path = await App().PickSaveFile("project.txt");
+  if (path) {
+    await App().SaveProject(path, queries);
+    await uiMessage("项目已保存。");
   }
 };
 
-document.getElementById("menu-rule").onclick = async () => {
-  const action = prompt("create 创建规则（输入规则名称）", "");
-  if (!action) return;
-  const q = document.getElementById("query-input").value;
-  if (!q) return alert("请先查询数据后再选择创建规则！");
-  const desc = prompt("规则描述", "") || "";
+document.getElementById("menu-rule").onclick = () => {
+  document.getElementById("rule-name").value = "";
+  document.getElementById("rule-desc").value = "";
+  showModal("modal-rule");
+};
+
+document.getElementById("rule-save").onclick = async () => {
+  const name = document.getElementById("rule-name").value.trim();
+  const desc = document.getElementById("rule-desc").value.trim();
+  const q = document.getElementById("query-input").value.trim();
+  if (!q) {
+    await uiMessage("请先在顶部「查询条件」中填写要保存的查询语句。");
+    return;
+  }
+  if (!name) {
+    await uiMessage("请填写规则名称。");
+    return;
+  }
   try {
-    await App().SaveRule(action, q, desc);
-    alert("添加成功！");
+    await App().SaveRule(name, q, desc);
+    hideModal("modal-rule");
+    await uiMessage("规则已添加到 rules.db。");
   } catch (e) {
-    alert(e);
+    await uiError(e);
   }
 };
 
@@ -493,7 +557,7 @@ Runtime()?.EventsOn?.("collect-error", (msg) => {
   const btn = document.getElementById("root-collect-go");
   if (btn) btn.disabled = false;
   document.getElementById("collect-hint").textContent = "";
-  alert("采集失败：" + msg);
+  uiError("采集失败：" + msg);
   setStatus("就绪", "error");
 });
 
