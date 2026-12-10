@@ -459,6 +459,56 @@ body {
 .engine-dot.ok { background: #22c55e; }
 .engine-dot.off { background: #94a3b8; }
 
+.engine-status-hint {
+  margin: -4px 0 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.engine-status-hint .engine-dot { flex-shrink: 0; }
+
+.engine-preview-card.engine-off {
+  opacity: 0.45;
+  pointer-events: none;
+  filter: grayscale(0.35);
+}
+label.chip.dim { opacity: 0.5; }
+
+.collect-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 10px 0 12px;
+}
+
+.col-sources { white-space: nowrap; }
+.source-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.source-badge.fofa {
+  color: #1d4ed8;
+  background: color-mix(in srgb, #3b82f6 18%, transparent);
+  border: 1px solid color-mix(in srgb, #3b82f6 35%, transparent);
+}
+.source-badge.quake {
+  color: #047857;
+  background: color-mix(in srgb, #10b981 18%, transparent);
+  border: 1px solid color-mix(in srgb, #10b981 35%, transparent);
+}
+.source-badge.both {
+  color: #6d28d9;
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+  border: 1px solid color-mix(in srgb, #8b5cf6 32%, transparent);
+}
+
 .engine-preview-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

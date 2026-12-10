@@ -186,8 +186,10 @@
           <option value="full">全面 — 站点 + 证书（分两段 GET，体量大）</option>
         </select>
       </label>
-      <label class="chip" style="display:inline-flex;margin:8px 12px 8px 0"><input type="checkbox" id="collect-cap-10k" /> 合并表不超过 1 万条（多根域时便于单次导出）</label>
-      <label class="chip" style="display:inline-flex;margin-bottom:12px"><input type="checkbox" id="collect-deep-expand" /> FOFA 深度扩展（仅 FOFA；icp/C 段等）</label>
+      <div class="collect-options">
+        <label class="chip"><input type="checkbox" id="collect-cap-10k" /> 合并表不超过 1 万条</label>
+        <label class="chip"><input type="checkbox" id="collect-deep-expand" /> FOFA 深度扩展（icp / C 段等）</label>
+      </div>
       <label class="field hidden" id="fofa-custom-wrap">FOFA 自定义语句（仅单根域时可改）
         <textarea id="collect-query-preview" class="input textarea" rows="4"></textarea>
       </label>

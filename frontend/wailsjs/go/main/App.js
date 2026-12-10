@@ -18,6 +18,10 @@ export function DefaultExportFilename(arg1) {
   return window['go']['main']['App']['DefaultExportFilename'](arg1);
 }
 
+export function EngineStatus() {
+  return window['go']['main']['App']['EngineStatus']();
+}
+
 export function Export(arg1) {
   return window['go']['main']['App']['Export'](arg1);
 }
@@ -80,6 +84,10 @@ export function PickSaveFile(arg1) {
 
 export function PreviewRootDomainCollect(arg1, arg2) {
   return window['go']['main']['App']['PreviewRootDomainCollect'](arg1, arg2);
+}
+
+export function PreviewUnifiedCollect(arg1, arg2) {
+  return window['go']['main']['App']['PreviewUnifiedCollect'](arg1, arg2);
 }
 
 export function QueryHints(arg1) {

@@ -60,6 +60,44 @@ function uiError(err) {
   return uiMessage(typeof err === "string" ? err : String(err), "错误");
 }
 
+function countRootDomains(text) {
+  return (text || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#")).length;
+}
+
+function stripPreviewComments(s) {
+  return (s || "")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#/.test(l))
+    .join("\n")
+    .trim();
+}
+
+function formatSourcesCell(sources) {
+  const s = (sources || "").trim();
+  if (!s) return "";
+  let cls = "fofa";
+  if (s === "Quake") cls = "quake";
+  else if (s.includes("+")) cls = "both";
+  return `<span class="source-badge ${cls}">${escapeHtml(s)}</span>`;
+}
+
+function syncCollectModalEngines() {
+  const f = document.getElementById("chk-engine-fofa")?.checked;
+  const q = document.getElementById("chk-engine-quake")?.checked;
+  document.querySelector(".engine-preview-card.engine-fofa")?.classList.toggle("engine-off", !f);
+  document.querySelector(".engine-preview-card.engine-quake")?.classList.toggle("engine-off", !q);
+  const deep = document.getElementById("collect-deep-expand");
+  if (deep) {
+    deep.disabled = !f;
+    deep.closest("label")?.classList.toggle("dim", !f);
+  }
+  const cap = document.getElementById("collect-cap-10k");
+  if (cap) cap.closest("label")?.classList.remove("dim");
+}
+
 function renderTabHeaders() {
   const el = document.getElementById("tab-headers");
   el.innerHTML = "";
@@ -104,6 +142,7 @@ function renderHome() {
             <label class="engine-toggle fofa on" id="lbl-engine-fofa"><input type="checkbox" id="chk-engine-fofa" checked /><span class="engine-dot" id="dot-fofa"></span> FOFA</label>
             <label class="engine-toggle quake on" id="lbl-engine-quake"><input type="checkbox" id="chk-engine-quake" checked /><span class="engine-dot" id="dot-quake"></span> Quake</label>
           </div>
+          <p class="engine-status-hint"><span class="engine-dot ok" aria-hidden="true"></span> 已配置凭证　<span class="engine-dot off" aria-hidden="true"></span> 未配置（可在「配置」中填写）</p>
           <textarea id="root-domains" class="input textarea" rows="4" placeholder="每行一个根域&#10;ztgame.com&#10;mobileztgame.com"></textarea>
           <div class="row" style="margin-top:10px;align-items:center;flex-wrap:wrap;gap:10px">
             <button type="button" id="root-collect-go" class="btn btn-primary">开始采集</button>
@@ -164,8 +203,12 @@ function renderHome() {
     } catch (_) { /* ignore */ }
   };
   refreshEngineStatus();
-  document.getElementById("chk-engine-fofa")?.addEventListener("change", syncEngineToggleUI);
-  document.getElementById("chk-engine-quake")?.addEventListener("change", syncEngineToggleUI);
+  const onEngineToggle = () => {
+    syncEngineToggleUI();
+    if (!document.getElementById("modal-collect")?.classList.contains("hidden")) syncCollectModalEngines();
+  };
+  document.getElementById("chk-engine-fofa")?.addEventListener("change", onEngineToggle);
+  document.getElementById("chk-engine-quake")?.addEventListener("change", onEngineToggle);
 
   const collectBtn = document.getElementById("root-collect-go");
   const collectHint = document.getElementById("collect-hint");
@@ -192,6 +235,7 @@ function renderHome() {
       const customWrap = document.getElementById("fofa-custom-wrap");
       if (customWrap) customWrap.classList.toggle("hidden", !(prev.domains && prev.domains.length === 1 && document.getElementById("chk-engine-fofa")?.checked));
       document.getElementById("modal-collect").dataset.domains = text;
+      syncCollectModalEngines();
       showModal("modal-collect");
     } catch (e) {
       uiError(e);
@@ -249,8 +293,9 @@ function renderTable(tab) {
   (tab.rows || []).forEach((r, idx) => {
     html += `<tr data-idx="${idx}">`;
     cols.forEach((c) => {
-      const v = c === "num" ? r.num : r[c];
-      html += `<td>${escapeHtml(v ?? "")}</td>`;
+      if (c === "num") html += `<td>${escapeHtml(String(r.num ?? ""))}</td>`;
+      else if (c === "sources") html += `<td class="col-sources">${formatSourcesCell(r.sources)}</td>`;
+      else html += `<td>${escapeHtml(r[c] ?? "")}</td>`;
     });
     html += `</tr>`;
   });
@@ -541,9 +586,9 @@ document.getElementById("collect-preview-start").onclick = async () => {
   const modal = document.getElementById("modal-collect");
   const domainsText = modal.dataset.domains || "";
   const useFofa = document.getElementById("chk-engine-fofa")?.checked;
-  const customQuery = useFofa ? document.getElementById("collect-query-preview").value.trim() : "";
-  if (useFofa && !customQuery) {
-    uiMessage("FOFA 查询语句不能为空。");
+  const customQuery = useFofa ? stripPreviewComments(document.getElementById("collect-query-preview").value) : "";
+  if (useFofa && countRootDomains(domainsText) === 1 && !customQuery) {
+    uiMessage("单根域且启用 FOFA 时，查询语句不能为空。");
     return;
   }
   hideModal("modal-collect");

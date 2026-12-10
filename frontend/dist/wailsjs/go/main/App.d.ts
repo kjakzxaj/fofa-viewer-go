@@ -11,6 +11,8 @@ export function CloseTab(arg1:string):Promise<void>;
 
 export function DefaultExportFilename(arg1:string):Promise<string>;
 
+export function EngineStatus():Promise<Record<string, boolean>>;
+
 export function Export(arg1:main.ExportRequest):Promise<string>;
 
 export function GetBaseDir():Promise<string>;
@@ -42,6 +44,8 @@ export function PickOpenFile():Promise<string>;
 export function PickSaveFile(arg1:string):Promise<string>;
 
 export function PreviewRootDomainCollect(arg1:string,arg2:string):Promise<string>;
+
+export function PreviewUnifiedCollect(arg1:string,arg2:string):Promise<main.UnifiedCollectPreview>;
 
 export function QueryHints(arg1:string):Promise<Array<main.HintItem>>;
 

@@ -127,6 +127,8 @@ export namespace main {
 	    deepExpand: boolean;
 	    scope: string;
 	    capAt10k: boolean;
+	    useFofa: boolean;
+	    useQuake: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RootDomainCollectRequest(source);
@@ -142,6 +144,26 @@ export namespace main {
 	        this.deepExpand = source["deepExpand"];
 	        this.scope = source["scope"];
 	        this.capAt10k = source["capAt10k"];
+	        this.useFofa = source["useFofa"];
+	        this.useQuake = source["useQuake"];
+	    }
+	}
+	export class UnifiedCollectPreview {
+	    domains: string[];
+	    fofa: string;
+	    quake: string;
+	    scope: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UnifiedCollectPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.domains = source["domains"];
+	        this.fofa = source["fofa"];
+	        this.quake = source["quake"];
+	        this.scope = source["scope"];
 	    }
 	}
 	export class SearchRequest {
