@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "fofa-viewer-go",
+  "outputfilename": "FofaViewer",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": {
+    "name": "",
+    "email": ""
+  },
+  "info": {
+    "companyName": "",
+    "productName": "Fofa Viewer",
+    "productVersion": "2.0.0",
+    "comments": "FOFA desktop client"
+  }
+}

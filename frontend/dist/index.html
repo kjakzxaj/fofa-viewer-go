@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fofa Viewer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <div class="brand-text">
+          <span class="brand-name">Fofa Viewer</span>
+          <span class="brand-sub">FOFA 资产查询客户端</span>
+        </div>
+      </div>
+      <nav class="menubar" aria-label="主菜单">
+        <button type="button" class="menu-item" id="menu-help">帮助</button>
+        <button type="button" class="menu-item" id="menu-project">项目</button>
+        <button type="button" class="menu-item" id="menu-rule">规则</button>
+        <button type="button" class="menu-item menu-item-accent" id="menu-config">配置</button>
+      </nav>
+    </header>
+
+    <section class="search-panel">
+      <div class="search-row">
+        <label class="search-label" for="query-input">查询条件</label>
+        <div class="query-wrap">
+          <input type="text" id="query-input" class="input input-lg" placeholder='例如 domain="example.com"' autocomplete="off" />
+          <ul id="hints" class="hints hidden"></ul>
+        </div>
+        <button type="button" id="btn-search" class="btn btn-primary">查询</button>
+        <button type="button" id="btn-export" class="btn btn-outline export-btn">导出当前查询的所有数据</button>
+      </div>
+      <div class="filters-row">
+        <span class="filters-label">选项</span>
+        <div class="chip-group" role="group" aria-label="查询选项">
+          <label class="chip"><input type="checkbox" id="chk-honey" /><span>排除干扰</span></label>
+          <label class="chip"><input type="checkbox" id="chk-fid" /><span>Fid</span></label>
+          <label class="chip"><input type="checkbox" id="chk-os" /><span>os</span></label>
+          <label class="chip"><input type="checkbox" id="chk-icp" /><span>icp</span></label>
+          <label class="chip"><input type="checkbox" id="chk-product" /><span>产品指纹</span></label>
+          <label class="chip"><input type="checkbox" id="chk-certcn" /><span>证书域名</span></label>
+          <label class="chip"><input type="checkbox" id="chk-certorg" /><span>证书组织</span></label>
+          <label class="chip"><input type="checkbox" id="chk-lut" /><span>最近更新</span></label>
+          <label class="chip chip-highlight"><input type="checkbox" id="chk-full" /><span>全部</span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="tabs-bar">
+      <select id="close-options" class="select select-sm" title="关闭选项">
+        <option value="">关闭选项</option>
+        <option value="others">关闭其他</option>
+        <option value="all">关闭所有</option>
+        <option value="current">关闭选中</option>
+      </select>
+      <div id="tab-headers" class="tab-headers"></div>
+    </section>
+
+    <main id="tab-content" class="main-content"></main>
+
+    <footer class="statusbar">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span id="status">就绪</span>
+    </footer>
+  </div>
+
+  <div id="modal-config" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" id="cfg-backdrop"></div>
+    <div class="modal-box">
+      <h2 id="modal-title">配置</h2>
+      <div class="tabs-inner">
+        <button type="button" class="tab-btn active" data-tab="fofa">FOFA</button>
+        <button type="button" class="tab-btn" data-tab="proxy">代理</button>
+      </div>
+      <div id="panel-fofa" class="panel">
+        <label class="field">fofa api<input id="cfg-api" class="input" /></label>
+        <label class="field">fofa key<input id="cfg-key" class="input" type="password" autocomplete="off" /></label>
+        <label class="field">email<input id="cfg-email" class="input" /></label>
+        <label class="field">max size<input id="cfg-max" class="input" type="number" min="1" max="10000" /></label>
+        <fieldset class="fieldset">
+          <legend>检查剩余用量</legend>
+          <label class="radio"><input type="radio" name="check" value="on" /> 启用</label>
+          <label class="radio"><input type="radio" name="check" value="off" checked /> 禁用</label>
+        </fieldset>
+        <div class="config-test-row">
+          <button type="button" class="btn btn-outline btn-sm" id="cfg-test-fofa">测试 FOFA 凭证</button>
+          <p id="cfg-fofa-test-msg" class="config-test-msg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div id="panel-proxy" class="panel hidden">
+        <fieldset class="fieldset">
+          <legend>代理</legend>
+          <label class="radio"><input type="radio" name="proxy" value="on" /> 启用</label>
+          <label class="radio"><input type="radio" name="proxy" value="off" checked /> 禁用</label>
+        </fieldset>
+        <label class="field">类型<select id="cfg-proxy-type" class="input"><option>HTTP</option><option>SOCKS5</option></select></label>
+        <label class="field">IP 地址<input id="cfg-proxy-ip" class="input" /></label>
+        <label class="field">端口<input id="cfg-proxy-port" class="input" /></label>
+        <label class="field">用户名<input id="cfg-proxy-user" class="input" /></label>
+        <label class="field">密码<input id="cfg-proxy-pass" class="input" type="password" autocomplete="off" /></label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="cfg-cancel" class="btn btn-ghost">取消</button>
+        <button type="button" id="cfg-save" class="btn btn-primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-message" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-message"></div>
+    <div class="modal-box modal-box-sm">
+      <h2 id="modal-message-title">提示</h2>
+      <p id="modal-message-text" class="modal-msg"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" data-dismiss="modal-message">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-prompt" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-prompt"></div>
+    <div class="modal-box modal-box-sm">
+      <h2 id="modal-prompt-title">输入</h2>
+      <p id="modal-prompt-text" class="modal-msg"></p>
+      <input type="text" id="modal-prompt-input" class="input" />
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-prompt" id="modal-prompt-cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="modal-prompt-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-project" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-project"></div>
+    <div class="modal-box modal-box-sm">
+      <h2>项目</h2>
+      <p class="modal-msg">打开已有查询列表文件，或将当前各标签的查询条件保存为项目文件。</p>
+      <div class="modal-choice">
+        <button type="button" class="btn btn-primary btn-block" id="proj-do-open">打开项目</button>
+        <button type="button" class="btn btn-outline btn-block" id="proj-do-save">保存项目</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-project">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-export" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-export"></div>
+    <div class="modal-box modal-box-sm">
+      <h2>导出数据</h2>
+      <p class="modal-msg">留空表示导出全部可免费导出的页数（受 FOFA 账号限制，通常最多约 1 万条）。</p>
+      <label class="field">导出页数（可选）<input type="number" id="export-pages" class="input" min="1" placeholder="留空 = 全部" /></label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-export">取消</button>
+        <button type="button" class="btn btn-primary" id="export-confirm">继续选择保存位置</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-collect" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-collect"></div>
+    <div class="modal-box modal-box-wide">
+      <h2>根域采集 — FOFA 语法预览</h2>
+      <p class="modal-msg">每个根域单独向 FOFA 查询并<strong>先落盘</strong>，全部完成后在<strong>本地合并去重</strong>（合并表可超过 1 万条；导出 xlsx 仍可按 1 万分卷）。</p>
+      <label class="field">FOFA 语句预览
+        <textarea id="collect-query-preview" class="input textarea mono" rows="6" readonly></textarea>
+      </label>
+      <label class="field">采集范围
+        <select id="collect-scope" class="input">
+          <option value="standard" selected>推荐 — 仅 domain=（FOFA 根域，不含 host 子串误匹配）</option>
+          <option value="compact">精简 — 仅 domain=（与推荐相同，体量最小）</option>
+          <option value="full">全面 — 站点 + 证书（分两段 GET，体量大）</option>
+        </select>
+      </label>
+      <div class="collect-options">
+        <label class="chip"><input type="checkbox" id="collect-cap-10k" checked /> 每个根域单次查询最多 1 万条（FOFA 单次导出上限；合并后可超过 1 万）</label>
+        <label class="chip"><input type="checkbox" id="collect-deep-expand" /> 深度扩展（icp / C 段等）</label>
+      </div>
+      <label class="field hidden" id="fofa-custom-wrap">自定义 FOFA 语句（仅单根域时可改）
+        <textarea id="collect-query-custom" class="input textarea" rows="4"></textarea>
+      </label>
+      <p class="modal-msg" style="font-size:12px;margin-top:0">多根域逐域请求；合并超 1 万条可勾选上限或分卷导出。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-collect">取消</button>
+        <button type="button" class="btn btn-primary" id="collect-preview-start">开始采集</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-rule" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-dismiss="modal-rule"></div>
+    <div class="modal-box modal-box-sm">
+      <h2>创建规则</h2>
+      <p class="modal-msg">将当前查询框中的语句保存到本地 rules.db，便于输入提示。</p>
+      <label class="field">规则名称<input id="rule-name" class="input" placeholder="例如：内网标题" /></label>
+      <label class="field">规则描述（可选）<input id="rule-desc" class="input" /></label>
+      <p class="modal-msg" style="font-size:12px;margin-top:0">查询语句：见顶部「查询条件」输入框</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-dismiss="modal-rule">取消</button>
+        <button type="button" class="btn btn-primary" id="rule-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <ul id="ctx-menu" class="ctx hidden"></ul>
+  <script src="wailsjs/runtime/runtime.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
