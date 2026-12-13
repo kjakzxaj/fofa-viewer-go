@@ -1,0 +1,38 @@
+name: mac-intel
+
+on:
+  push:
+    branches: [cursor/mac-intel-snapshot]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.9.2
+      - name: Build darwin/amd64
+        run: |
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          wails build -platform darwin/amd64
+          ls -la build/bin
+          APP=$(ls -d build/bin/*.app | head -1)
+          BIN=$(ls "$APP"/Contents/MacOS/* | head -1)
+          file "$BIN"
+          lipo -archs "$BIN"
+          codesign --force --deep --sign - "$APP" || true
+          ditto -c -k --keepParent "$APP" build/bin/FofaViewer-darwin-amd64.zip
+          ls -l build/bin/FofaViewer-darwin-amd64.zip
+          shasum -a 256 build/bin/FofaViewer-darwin-amd64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FofaViewer-darwin-amd64
+          path: build/bin/FofaViewer-darwin-amd64.zip
+          if-no-files-found: error
